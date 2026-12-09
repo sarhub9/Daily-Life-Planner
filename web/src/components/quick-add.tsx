@@ -2,6 +2,8 @@
 
 import { Bell, CalendarPlus, ListPlus, NotebookPen } from "lucide-react";
 import { useState } from "react";
+import { apiFetch, notifyRefresh } from "@/lib/api-client";
+import { useAuth } from "./auth-provider";
 import { Button, cn, Field, Input, Modal, Select } from "./ui";
 
 const kinds = [
@@ -18,12 +20,76 @@ export function QuickAdd({
   open: boolean;
   onClose: () => void;
 }) {
+  const { dbReady } = useAuth();
   const [kind, setKind] = useState<(typeof kinds)[number]["id"]>("task");
   const [title, setTitle] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [priority, setPriority] = useState("medium");
+  const [eventDate, setEventDate] = useState("");
+  const [startTime, setStartTime] = useState("09:00");
+  const [endTime, setEndTime] = useState("10:00");
+  const [saving, setSaving] = useState(false);
 
   const close = () => {
     setTitle("");
     onClose();
+  };
+
+  const create = async () => {
+    if (!title.trim()) return;
+    if (!dbReady) {
+      close();
+      return;
+    }
+    setSaving(true);
+    try {
+      if (kind === "task") {
+        await apiFetch("/api/tasks", {
+          method: "POST",
+          json: {
+            title: title.trim(),
+            priority,
+            ...(dueDate ? { dueDate: new Date(`${dueDate}T17:00:00`).toISOString() } : { dueOffset: 0 }),
+          },
+        });
+      } else if (kind === "event") {
+        const base = eventDate || new Date().toISOString().slice(0, 10);
+        await apiFetch("/api/events", {
+          method: "POST",
+          json: {
+            title: title.trim(),
+            startAt: new Date(`${base}T${startTime}:00`).toISOString(),
+            endAt: new Date(`${base}T${endTime}:00`).toISOString(),
+            type: "meeting",
+          },
+        });
+      } else if (kind === "note") {
+        await apiFetch("/api/notes", {
+          method: "POST",
+          json: {
+            title: title.trim(),
+            kind: "note",
+            folder: "Personal",
+          },
+        });
+      } else if (kind === "reminder") {
+        await apiFetch("/api/notifications", {
+          method: "POST",
+          json: {
+            title: title.trim(),
+            body: `Priority: ${priority}${dueDate ? ` · ${dueDate}` : ""}`,
+            kind: "reminder",
+            ...(dueDate ? { scheduledFor: new Date(`${dueDate}T09:00:00`).toISOString() } : {}),
+          },
+        });
+      }
+      notifyRefresh();
+      close();
+    } catch {
+      close();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -36,8 +102,8 @@ export function QuickAdd({
           <Button variant="ghost" onClick={close}>
             Cancel
           </Button>
-          <Button disabled={!title.trim()} onClick={close}>
-            Create {kind}
+          <Button disabled={!title.trim() || saving} onClick={create}>
+            {saving ? "Saving..." : `Create ${kind}`}
           </Button>
         </>
       }
@@ -72,10 +138,10 @@ export function QuickAdd({
         {(kind === "task" || kind === "reminder") && (
           <div className="grid grid-cols-2 gap-3">
             <Field label="Due date">
-              <Input type="date" />
+              <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
             </Field>
             <Field label="Priority">
-              <Select defaultValue="medium">
+              <Select value={priority} onChange={(e) => setPriority(e.target.value)}>
                 <option value="urgent">Urgent</option>
                 <option value="high">High</option>
                 <option value="medium">Medium</option>
@@ -87,13 +153,13 @@ export function QuickAdd({
         {kind === "event" && (
           <div className="grid grid-cols-3 gap-3">
             <Field label="Date">
-              <Input type="date" />
+              <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
             </Field>
             <Field label="Start">
-              <Input type="time" defaultValue="09:00" />
+              <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
             </Field>
             <Field label="End">
-              <Input type="time" defaultValue="10:00" />
+              <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
             </Field>
           </div>
         )}

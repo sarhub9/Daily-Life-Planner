@@ -1,7 +1,9 @@
 "use client";
 
 import { ArrowUpRight, Download, Flame, Target } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
+import { apiFetch } from "@/lib/api-client";
 import {
   Badge,
   Button,
@@ -14,10 +16,17 @@ import {
 } from "@/components/ui";
 import { grad, darken, lighten } from "@/lib/color";
 import { HabitIcon } from "@/components/habit-icon";
-import { goals, habits, monthlyTrend, timeDistribution, weeklyScores } from "@/lib/mock";
+import {
+  goals as mockGoals,
+  habits as mockHabits,
+  monthlyTrend as mockMonthlyTrend,
+  timeDistribution as mockTimeDistribution,
+  weeklyScores as mockWeeklyScores,
+} from "@/lib/mock";
+import type { Habit } from "@/lib/types";
 
 function Donut({ data }: { data: { label: string; value: number; color: string }[] }) {
-  const total = data.reduce((a, d) => a + d.value, 0);
+  const total = data.reduce((a, d) => a + d.value, 0) || 1;
   const r = 52;
   const c = 2 * Math.PI * r;
   const offsets = data.map((_, i) =>
@@ -64,25 +73,61 @@ function scoreSignal(v: number) {
 }
 
 export default function AnalyticsPage() {
+  const { dbReady } = useAuth();
   const [range, setRange] = useState<"week" | "month">("week");
-  const avg = Math.round(weeklyScores.reduce((a, d) => a + d.score, 0) / weeklyScores.length);
-  const best = weeklyScores.reduce((m, d) => (d.score > m.score ? d : m), weeklyScores[0]);
-  const totalTasks = weeklyScores.reduce((a, d) => a + d.tasks, 0);
-  const consistency = Math.round(
-    (habits.reduce((a, h) => a + h.history.reduce((x, y) => x + y, 0), 0) /
-      (habits.length * 28)) *
-      100,
+  const [weeklyScores, setWeeklyScores] = useState(() => (dbReady ? [] : mockWeeklyScores));
+  const [monthlyTrend, setMonthlyTrend] = useState(() => (dbReady ? [40, 40] : mockMonthlyTrend));
+  const [timeDistribution, setTimeDistribution] = useState(() => (dbReady ? [] : mockTimeDistribution));
+  const [habits, setHabits] = useState<Habit[]>(() => (dbReady ? [] : mockHabits));
+  const [consistency, setConsistency] = useState(() =>
+    dbReady
+      ? 0
+      : Math.round(
+          (mockHabits.reduce((a, h) => a + h.history.reduce((x, y) => x + y, 0), 0) /
+            (mockHabits.length * 28)) *
+            100,
+        ),
   );
-  const goalRate = Math.round(goals.reduce((a, g) => a + g.progress, 0) / goals.length);
+  const [goalRate, setGoalRate] = useState(() =>
+    dbReady ? 0 : Math.round(mockGoals.reduce((a, g) => a + g.progress, 0) / mockGoals.length),
+  );
 
-  // trend line
-  const W = 560, H = 180, P = 16;
-  const pts = monthlyTrend.map((v, i) => [
-    P + (i * (W - P * 2)) / (monthlyTrend.length - 1),
-    H - P - ((v - 40) / 50) * (H - P * 2),
+  useEffect(() => {
+    if (!dbReady) return;
+    void apiFetch<{
+      weeklyScores: typeof mockWeeklyScores;
+      monthlyTrend: number[];
+      timeDistribution: typeof mockTimeDistribution;
+      habitConsistency: number;
+      goalRate: number;
+      habits: Habit[];
+    }>("/api/analytics")
+      .then((res) => {
+        setWeeklyScores(res.weeklyScores);
+        setMonthlyTrend(res.monthlyTrend);
+        setTimeDistribution(res.timeDistribution);
+        setConsistency(res.habitConsistency);
+        setGoalRate(res.goalRate);
+        setHabits(res.habits);
+      })
+      .catch(() => undefined);
+  }, [dbReady]);
+
+  const avg = weeklyScores.length
+    ? Math.round(weeklyScores.reduce((a, d) => a + d.score, 0) / weeklyScores.length)
+    : 0;
+  const best = weeklyScores.reduce((m, d) => (d.score > m.score ? d : m), weeklyScores[0] ?? { day: "Mon", score: 0, tasks: 0 });
+  const totalTasks = weeklyScores.reduce((a, d) => a + d.tasks, 0);
+
+  // trend line (0..100 scale)
+  const W = 560, H = 190, PL = 34, PR = 16, PT = 16, PB = 26;
+  const trendData = monthlyTrend.length >= 2 ? monthlyTrend : [0, 0];
+  const pts = trendData.map((v, i) => [
+    PL + (i * (W - PL - PR)) / (trendData.length - 1),
+    H - PB - (Math.min(100, Math.max(0, v)) / 100) * (H - PT - PB),
   ]);
   const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ");
-  const area = `${line} L${pts[pts.length - 1][0]},${H - P} L${pts[0][0]},${H - P} Z`;
+  const area = `${line} L${pts[pts.length - 1][0]},${H - PB} L${pts[0][0]},${H - PB} Z`;
 
   return (
     <>
@@ -186,7 +231,7 @@ export default function AnalyticsPage() {
                               style={{ height: `${d.score}%`, background: grad(sg.color), ["--i" as string]: wi }}
                             >
                               <span
-                                className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs font-extrabold"
+                                className="absolute -top-7 left-1/2 -translate-x-1/2 text-xs font-extrabold"
                                 style={{ color: sg.color }}
                               >
                                 {d.score}
@@ -226,13 +271,28 @@ export default function AnalyticsPage() {
                   <stop offset="100%" stopColor="#ff9f1c" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              {[0, 1, 2, 3].map((i) => (
-                <line key={i} x1={P} x2={W - P} y1={P + (i * (H - P * 2)) / 3} y2={P + (i * (H - P * 2)) / 3} stroke="#f6ecdb" strokeDasharray="4 4" />
-              ))}
+              {[100, 50, 0].map((val) => {
+                const y = H - PB - (val / 100) * (H - PT - PB);
+                return (
+                  <g key={val}>
+                    <line x1={PL} x2={W - PR} y1={y} y2={y} stroke="#f6ecdb" strokeDasharray="4 4" />
+                    <text x={PL - 6} y={y + 4} textAnchor="end" fontSize="11" fill="#8a8174" fontWeight="600">
+                      {val}%
+                    </text>
+                  </g>
+                );
+              })}
               <path d={area} fill="url(#trend)" />
               <path d={line} fill="none" stroke="#ff9f1c" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
               {pts.map((p, i) => (
-                <circle key={i} cx={p[0]} cy={p[1]} r="4" className="fill-surface" stroke="#ff9f1c" strokeWidth="2.5" />
+                <g key={i}>
+                  <circle cx={p[0]} cy={p[1]} r="4" className="fill-surface" stroke="#ff9f1c" strokeWidth="2.5" />
+                  {(i === 0 || i === 5 || i === trendData.length - 1) && (
+                    <text x={p[0]} y={H - 6} textAnchor="middle" fontSize="11" fill="#8a8174" fontWeight="600">
+                      {i === trendData.length - 1 ? "Now" : `W${i + 1}`}
+                    </text>
+                  )}
+                </g>
               ))}
             </svg>
           )}
@@ -258,7 +318,7 @@ export default function AnalyticsPage() {
           <SectionTitle num="Habit consistency" title="By habit" />
           <div className="space-y-5">
             {habits.map((h) => {
-              const rate = Math.round((h.history.reduce((a, b) => a + b, 0) / h.history.length) * 100);
+              const rate = Math.round((h.history.reduce((a, b) => a + b, 0) / (h.history.length || 1)) * 100);
               return (
                 <div key={h.id}>
                   <div className="mb-1.5 flex justify-between text-sm">

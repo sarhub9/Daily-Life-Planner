@@ -1,0 +1,400 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING
+}
+
+enum Platform {
+  WEB
+  ANDROID
+  IOS
+}
+
+enum Priority {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum EventType {
+  MEETING
+  FOCUS
+  PERSONAL
+  APPOINTMENT
+  BLOCK
+}
+
+enum HabitRoutine {
+  MORNING
+  EVENING
+  ANYTIME
+}
+
+enum HabitIcon {
+  FITNESS
+  READ
+  MIND
+  WATER
+  PLAN
+  SLEEP
+  OTHER
+}
+
+enum GoalTerm {
+  SHORT
+  LONG
+}
+
+enum NoteKind {
+  NOTE
+  JOURNAL
+}
+
+enum NotificationKind {
+  REMINDER
+  TASK
+  HABIT
+  SYSTEM
+}
+
+model User {
+  id                  String     @id @default(cuid())
+  name                String
+  email               String     @unique
+  passwordHash        String
+  role                Role       @default(USER)
+  isPrimarySuperAdmin Boolean    @default(false)
+  status              UserStatus @default(ACTIVE)
+  emailVerifiedAt     DateTime?
+  city                String     @default("Lahore")
+  timezone            String     @default("Asia/Karachi")
+  lastActiveAt        DateTime   @default(now())
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+  deletedAt           DateTime?
+
+  sessions           Session[]
+  passwordResets     PasswordResetToken[]
+  emailVerifications EmailVerificationToken[]
+  pushTokens         PushToken[]
+  tasks              Task[]
+  events             CalendarEvent[]
+  habits             Habit[]
+  habitLogs          HabitLog[]
+  goals              Goal[]
+  notes              Note[]
+  notifications      AppNotification[]
+  notificationPref   NotificationPreference?
+  dashboardPref      DashboardPreference?
+  auditLogs          AuditLog[]               @relation("AuditActor")
+
+  @@index([role])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model Session {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  deviceName   String    @default("Unknown device")
+  platform     Platform  @default(WEB)
+  ipAddress    String?
+  location     String?
+  userAgent    String?
+  lastActiveAt DateTime  @default(now())
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model PushToken {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  Platform
+  deviceId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Task {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  priority       Priority   @default(MEDIUM)
+  status         TaskStatus @default(TODO)
+  category       String     @default("Work")
+  tags           String[]   @default([])
+  dueDate        DateTime?
+  recurring      String?
+  attachments    Int        @default(0)
+  attachmentUrls String[]   @default([])
+  dependsOnId    String?
+  dependsOn      Task?      @relation("TaskDependency", fields: [dependsOnId], references: [id], onDelete: SetNull)
+  dependents     Task[]     @relation("TaskDependency")
+  dependsOnTitle String?
+  position       Int        @default(0)
+  completedAt    DateTime?
+  version        Int        @default(1)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  deletedAt      DateTime?
+
+  subtasks Subtask[]
+  notes    Note[]
+
+  @@index([userId, updatedAt])
+  @@index([userId, status])
+  @@index([userId, dueDate])
+}
+
+model Subtask {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  title     String
+  done      Boolean  @default(false)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([taskId])
+}
+
+model CalendarEvent {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title            String
+  description      String?
+  startAt          DateTime
+  endAt            DateTime
+  allDay           Boolean   @default(false)
+  type             EventType @default(MEETING)
+  location         String?
+  recurring        String?
+  externalProvider String?
+  externalEventId  String?
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  @@index([userId, startAt, endAt])
+  @@index([userId, updatedAt])
+}
+
+model Habit {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  icon       HabitIcon    @default(OTHER)
+  frequency  String       @default("Daily")
+  routine    HabitRoutine @default(ANYTIME)
+  target     String       @default("1x")
+  reminder   String?
+  streak     Int          @default(0)
+  bestStreak Int          @default(0)
+  version    Int          @default(1)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  deletedAt  DateTime?
+
+  logs HabitLog[]
+
+  @@index([userId, updatedAt])
+}
+
+model HabitLog {
+  id        String   @id @default(cuid())
+  habitId   String
+  habit     Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String   // YYYY-MM-DD
+  completed Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([habitId, date])
+  @@index([userId, date])
+}
+
+model Goal {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  category  String    @default("Career")
+  term      GoalTerm  @default(SHORT)
+  target    String    @default("Not set")
+  deadline  DateTime?
+  progress  Int       @default(0)
+  version   Int       @default(1)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  milestones Milestone[]
+
+  @@index([userId, updatedAt])
+}
+
+model Milestone {
+  id        String   @id @default(cuid())
+  goalId    String
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  title     String
+  done      Boolean  @default(false)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([goalId])
+}
+
+model Note {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  excerpt      String    @default("")
+  body         String    @default("")
+  folder       String    @default("Personal")
+  tags         String[]  @default([])
+  kind         NoteKind  @default(NOTE)
+  mood         Int?
+  pinned       Boolean   @default(false)
+  linkedTaskId String?
+  linkedTask   Task?     @relation(fields: [linkedTaskId], references: [id], onDelete: SetNull)
+  version      Int       @default(1)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  @@index([userId, updatedAt])
+  @@index([userId, folder])
+}
+
+model AppNotification {
+  id           String           @id @default(cuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  body         String           @default("")
+  kind         NotificationKind @default(SYSTEM)
+  unread       Boolean          @default(true)
+  scheduledFor DateTime?
+  snoozedUntil DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  deletedAt    DateTime?
+
+  @@index([userId, unread])
+  @@index([userId, updatedAt])
+}
+
+model NotificationPreference {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushEnabled          Boolean  @default(true)
+  emailEnabled         Boolean  @default(true)
+  localEnabled         Boolean  @default(true)
+  taskDeadlines        Boolean  @default(true)
+  habitReminders       Boolean  @default(true)
+  upcomingEvents       Boolean  @default(true)
+  weeklyDigest         Boolean  @default(false)
+  quietHoursEnabled    Boolean  @default(true)
+  quietFrom            String   @default("22:00")
+  quietTo              String   @default("07:00")
+  defaultSnoozeMinutes Int      @default(10)
+  updatedAt            DateTime @updatedAt
+}
+
+model DashboardPreference {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  widgets   Json     @default("[\"schedule\",\"priorityTasks\",\"habits\",\"goals\"]")
+  updatedAt DateTime @updatedAt
+}
+
+model SystemSetting {
+  id               String   @id @default("global")
+  registrationOpen Boolean  @default(true)
+  twoFactorAdmins  Boolean  @default(false)
+  maintenanceMode  Boolean  @default(false)
+  permissions      Json     @default("{\"USER\":{\"manageUsers\":false,\"viewAnalytics\":false,\"editSettings\":false,\"viewAudit\":false,\"exportData\":false}}")
+  updatedAt        DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorName String
+  action    String
+  target    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

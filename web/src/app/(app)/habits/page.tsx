@@ -1,8 +1,10 @@
 "use client";
 
 import { Bell, Flame, Moon, Plus, Sun, Trophy, XCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { apiFetch } from "@/lib/api-client";
 import {
   Badge,
   Button,
@@ -55,27 +57,79 @@ function HabitRow({ h, onToggle }: { h: Habit; onToggle: () => void }) {
 }
 
 function Habits() {
-  const [habits, setHabits] = useState<Habit[]>(seed);
+  const { dbReady } = useAuth();
+  const [habits, setHabits] = useState<Habit[]>(() => (dbReady ? [] : seed));
   const [range, setRange] = useState<"week" | "month">("month");
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" as Habit["routine"] });
 
-  const toggle = (id: string) =>
+  useEffect(() => {
+    if (!dbReady) return;
+    let active = true;
+    const sync = () => {
+      apiFetch<{ habits: Habit[] }>("/api/habits")
+        .then((res) => {
+          if (active) setHabits(res.habits);
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    window.addEventListener("dlp:refresh", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("dlp:refresh", sync);
+    };
+  }, [dbReady]);
+
+  const toggle = async (id: string) => {
     setHabits((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
+    if (dbReady) {
+      const res = await apiFetch<{ habit: Habit }>(`/api/habits/${id}/toggle`, { method: "POST" }).catch(() => null);
+      if (res?.habit) {
+        setHabits((hs) => hs.map((h) => (h.id === id ? res.habit : h)));
+      }
+    }
+  };
 
   const days = range === "week" ? 7 : 28;
   const today = new Date();
-  const rate = (h: Habit) => {
-    const slice = h.history.slice(-days);
-    const hits = slice.reduce((a, b) => a + b, 0);
-    return Math.round((hits / slice.length) * 100);
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const activeDayCount = (h: Habit) => {
+    if (!h.createdAt) return days;
+    const c = new Date(h.createdAt);
+    const createdStart = new Date(c.getFullYear(), c.getMonth(), c.getDate()).getTime();
+    const ageDays = Math.floor((todayStart - createdStart) / 86_400_000) + 1;
+    return Math.min(days, Math.max(1, ageDays));
   };
-  const overall = Math.round(habits.reduce((a, h) => a + rate(h), 0) / habits.length);
+  const rate = (h: Habit) => {
+    const active = activeDayCount(h);
+    const slice = h.history.slice(-active);
+    const hits = slice.reduce((a, b, i) => {
+      const isLast = i === slice.length - 1;
+      return a + (isLast ? (h.doneToday ? 1 : 0) : b);
+    }, 0);
+    return Math.round((hits / (slice.length || 1)) * 100);
+  };
+  const overall = habits.length ? Math.round(habits.reduce((a, h) => a + rate(h), 0) / habits.length) : 0;
   const doneToday = habits.filter((h) => h.doneToday).length;
-  const missed = habits.filter((h) => h.history.slice(-3).every((v) => v === 0) && !h.doneToday);
+  const missed = habits.filter(
+    (h) => activeDayCount(h) >= 4 && h.history.slice(-4, -1).every((v) => v === 0) && !h.doneToday,
+  );
 
-  const add = () => {
+  const add = async () => {
     if (!draft.name.trim()) return;
+    if (dbReady) {
+      const res = await apiFetch<{ habit: Habit }>("/api/habits", {
+        method: "POST",
+        json: { ...draft, target: "1x" },
+      }).catch(() => null);
+      if (res?.habit) {
+        setHabits((hs) => [...hs, res.habit]);
+        setAdding(false);
+        setDraft({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" });
+        return;
+      }
+    }
     setHabits((hs) => [
       ...hs,
       {
@@ -120,7 +174,7 @@ function Habits() {
 
       <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
         <Card className="flex flex-col items-center gap-2 p-5 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
-          <Ring value={Math.round((doneToday / habits.length) * 100)} size={76} stroke={9}>
+          <Ring value={habits.length ? Math.round((doneToday / habits.length) * 100) : 0} size={76} stroke={9}>
             <span className="text-sm font-extrabold">{doneToday}/{habits.length}</span>
           </Ring>
           <div>
@@ -142,7 +196,7 @@ function Habits() {
             <Trophy size={17} className="text-ink-2" /> Longest streak
           </p>
           <p className="mt-2 text-3xl font-extrabold">
-            {Math.max(...habits.map((h) => h.best))}
+            {habits.length ? Math.max(...habits.map((h) => h.best)) : 0}
             <span className="ml-1 text-sm font-semibold text-muted">days</span>
           </p>
         </Card>
@@ -191,6 +245,7 @@ function Habits() {
           <div className="space-y-4">
             {habits.map((h, hi) => {
               const slice = h.history.slice(-days);
+              const active = activeDayCount(h);
               const cols = { gridTemplateColumns: `repeat(${slice.length}, minmax(0, 1fr))` };
               return (
                 <div
@@ -221,19 +276,22 @@ function Habits() {
                   <div className="grid gap-1" style={cols}>
                     {slice.map((v, i) => {
                       const isLast = i === slice.length - 1;
-                      const val = isLast ? (h.doneToday ? 1 : v && 0) : v;
+                      const isBeforeCreated = i < slice.length - active;
+                      const val = isLast ? (h.doneToday ? 1 : 0) : v;
                       const date = addDays(today, -(slice.length - 1 - i));
                       return (
                         <span
                           key={i}
-                          title={`${fmtShort(date)} · ${val ? "Done" : isLast ? "Pending" : "Missed"}`}
+                          title={`${fmtShort(date)} · ${isBeforeCreated ? "Not started" : val ? "Done" : isLast ? "Pending" : "Missed"}`}
                           className={cn(
                             "aspect-square min-w-0 rounded-md transition hover:scale-125",
-                            val
-                              ? "gradient-yellow"
-                              : isLast
-                                ? "border-2 border-[color:var(--amber-600)] bg-[var(--glass)]"
-                                : "border border-line bg-[color:var(--ink)]/15",
+                            isBeforeCreated
+                              ? "border border-dashed border-line/60 bg-transparent opacity-40"
+                              : val
+                                ? "gradient-yellow"
+                                : isLast
+                                  ? "border-2 border-[color:var(--amber-600)] bg-[var(--glass)]"
+                                  : "border border-line bg-[color:var(--ink)]/15",
                             isLast && !!val && "ring-2 ring-inset ring-[color:var(--ink)]/40",
                           )}
                         />

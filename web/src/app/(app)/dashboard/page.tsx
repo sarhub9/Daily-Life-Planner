@@ -22,10 +22,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
 import { cn } from "@/components/ui";
+import { apiFetch } from "@/lib/api-client";
 import { dueLabel, fmtHour, greeting } from "@/lib/date";
-import { currentUser, events, goals, habits, tasks as seedTasks } from "@/lib/mock";
+import { events as mockEvents, goals as mockGoals, habits as mockHabits, tasks as seedTasks } from "@/lib/mock";
+import type { CalendarEvent, Goal, Habit, Task } from "@/lib/types";
 
 const card = "rounded-[24px] border border-line bg-surface p-4 shadow-card sm:rounded-[28px] sm:p-6";
 
@@ -81,13 +84,13 @@ function MoonOverlay() {
   );
 }
 
-function Hero() {
+function Hero({ firstName }: { firstName: string }) {
   const night = useIsNight();
   return (
     <section className="hero-card relative overflow-hidden rounded-[24px] border border-line/40 px-5 py-6 shadow-card sm:rounded-[28px] sm:px-9 sm:py-8">
       <div className="relative z-10">
         <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-ink min-[400px]:text-[28px] sm:text-[40px]">
-          {greeting()}, {currentUser.first}!
+          {greeting()}, {firstName}!
         </h1>
         <p className="mt-1 text-[14px] font-medium text-ink min-[400px]:text-[16px] sm:text-[19px]">
           You&apos;re on track. Keep going!
@@ -142,39 +145,83 @@ const prio = {
 } as const;
 
 function Dashboard() {
-  const [tasks, setTasks] = useState(seedTasks);
-  const [habitState, setHabitState] = useState(habits);
+  const { user, dbReady } = useAuth();
+  const [tasks, setTasks] = useState<Task[]>(() => (dbReady ? [] : seedTasks));
+  const [habitState, setHabitState] = useState<Habit[]>(() => (dbReady ? [] : mockHabits));
+  const [eventState, setEventState] = useState<CalendarEvent[]>(() => (dbReady ? [] : mockEvents));
+  const [goalState, setGoalState] = useState<Goal[]>(() => (dbReady ? [] : mockGoals));
+
+  useEffect(() => {
+    if (!dbReady) return;
+    let active = true;
+    const sync = () => {
+      apiFetch<{
+        tasks: Task[];
+        events: CalendarEvent[];
+        habits: Habit[];
+        goals: Goal[];
+      }>("/api/dashboard")
+        .then((d) => {
+          if (!active) return;
+          setTasks(d.tasks);
+          setEventState(d.events);
+          setHabitState(d.habits);
+          setGoalState(d.goals);
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    window.addEventListener("dlp:refresh", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("dlp:refresh", sync);
+    };
+  }, [dbReady]);
 
   const todayTasks = tasks.filter((t) => t.dueOffset <= 0);
   const doneCount = todayTasks.filter((t) => t.status === "done").length;
   const habitsDone = habitState.filter((h) => h.doneToday).length;
-  const topStreak = Math.max(...habitState.map((h) => h.streak));
-  const todays = events.filter((e) => e.dayOffset === 0).sort((a, b) => a.start - b.start);
+  const topStreak = habitState.length ? Math.max(...habitState.map((h) => h.streak)) : 0;
+  const todays = eventState.filter((e) => e.dayOffset === 0).sort((a, b) => a.start - b.start);
   const priority = tasks
     .filter((t) => t.status !== "done" && t.dueOffset <= 3)
     .sort((a, b) => a.dueOffset - b.dueOffset)
     .slice(0, 5);
-  const goal = goals[0];
+  const goal = goalState[0];
   const now = new Date();
   const nowHour = now.getHours() + now.getMinutes() / 60;
 
-  const toggleTask = (id: string) =>
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: t.status === "done" ? "todo" : "done" } : t)));
-  const toggleHabit = (id: string) =>
+  const toggleTask = async (id: string) => {
+    const target = tasks.find((t) => t.id === id);
+    if (!target) return;
+    const nextStatus = target.status === "done" ? "todo" : "done";
+    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
+    if (dbReady) {
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } }).catch(() => undefined);
+    }
+  };
+  const toggleHabit = async (id: string) => {
     setHabitState((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
+    if (dbReady) {
+      const res = await apiFetch<{ habit: Habit }>(`/api/habits/${id}/toggle`, { method: "POST" }).catch(() => null);
+      if (res?.habit) {
+        setHabitState((hs) => hs.map((h) => (h.id === id ? res.habit : h)));
+      }
+    }
+  };
 
   const R = 50;
   const C = 2 * Math.PI * R;
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <Hero />
+      <Hero firstName={user.first} />
 
       <section className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 sm:gap-5 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
         <StatCard
           icon={<Check size={28} strokeWidth={3.2} />}
           value={`${doneCount} of ${todayTasks.length}`}
-          label="Tasks done"
+          label="Due today"
           bar={todayTasks.length ? (doneCount / todayTasks.length) * 100 : 0}
         />
         <StatCard icon={<Flame size={28} fill="currentColor" />} value={`${topStreak} days`} label="Best streak" />
@@ -305,7 +352,7 @@ function Dashboard() {
         </section>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-6 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
         {/* habits */}
         <section className={card}>
           <div className="flex items-start justify-between">
@@ -321,7 +368,7 @@ function Dashboard() {
             <ViewAll href="/habits">View All</ViewAll>
           </div>
           <div className="mb-5 mt-4 h-2 overflow-hidden rounded-full bg-[#f3ece0]">
-            <div className="h-full rounded-full gradient-yellow" style={{ width: `${(habitsDone / habitState.length) * 100}%` }} />
+            <div className="h-full rounded-full gradient-yellow" style={{ width: `${habitState.length ? (habitsDone / habitState.length) * 100 : 0}%` }} />
           </div>
           <div className="grid gap-3 min-[440px]:grid-cols-2 sm:gap-4">
             {habitState.slice(0, 4).map((h) => (
@@ -357,6 +404,7 @@ function Dashboard() {
             </div>
             <ViewAll href="/goals">View All</ViewAll>
           </div>
+          {goal ? (
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="relative size-[100px] shrink-0 sm:size-[124px]">
               <svg viewBox="0 0 124 124" className="-rotate-90">
@@ -389,6 +437,9 @@ function Dashboard() {
               </div>
             </div>
           </div>
+          ) : (
+            <p className="py-6 text-center text-sm text-muted">No goals yet.</p>
+          )}
         </section>
       </div>
     </div>

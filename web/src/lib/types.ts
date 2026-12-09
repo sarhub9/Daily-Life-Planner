@@ -1,8 +1,20 @@
-// Shared UI types. The backend dev can align the API contracts with these
-// (or tell us what to change). All pages read from `lib/mock.ts` for now.
+// Shared UI & API types aligned with the Prisma schema and Next.js REST APIs.
 
+export type UserRole = "Super Admin" | "User";
 export type Priority = "urgent" | "high" | "medium" | "low";
 export type TaskStatus = "todo" | "in-progress" | "review" | "done";
+
+export interface CurrentUser {
+  id: string;
+  name: string;
+  first: string;
+  email: string;
+  role: UserRole;
+  isPrimarySuperAdmin: boolean;
+  status: "active" | "suspended" | "pending";
+  city: string;
+  timezone: string;
+}
 
 export interface Subtask {
   id: string;
@@ -18,20 +30,25 @@ export interface Task {
   status: TaskStatus;
   category: string;
   tags: string[];
-  /** days from today (0 = today, -1 = yesterday), swap for ISO date from API */
+  /** days from today (0 = today, -1 = yesterday) */
   dueOffset: number;
+  dueDate?: string | null;
   recurring?: string;
   subtasks: Subtask[];
   attachments: number;
   dependsOn?: string;
+  dependsOnId?: string;
 }
 
 export interface CalendarEvent {
   id: string;
   title: string;
+  description?: string;
   dayOffset: number;
   start: number; // hour, decimal (9.5 = 9:30)
   end: number;
+  startAt?: string;
+  endAt?: string;
   type: "meeting" | "focus" | "personal" | "appointment" | "block";
   location?: string;
   recurring?: string;
@@ -59,6 +76,7 @@ export interface Habit {
   /** last 28 days, index 0 = oldest. 1 done, 0 missed */
   history: number[];
   doneToday: boolean;
+  createdAt?: string;
 }
 
 export interface Milestone {
@@ -89,6 +107,7 @@ export interface Note {
   kind: "note" | "journal";
   mood?: 1 | 2 | 3 | 4 | 5;
   linkedTask?: string;
+  linkedTaskId?: string;
   pinned?: boolean;
 }
 
@@ -105,7 +124,8 @@ export interface AdminUser {
   id: string;
   name: string;
   email: string;
-  role: "Super Admin" | "Admin" | "User";
+  role: UserRole;
+  isPrimarySuperAdmin?: boolean;
   status: "active" | "suspended" | "pending";
   joined: string;
   lastActive: string;

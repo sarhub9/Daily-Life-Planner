@@ -172,7 +172,7 @@ export function Progress({
       className={cn("h-2 overflow-hidden rounded-full bg-[#f3ece0] dark:bg-amber-100", className)}
     >
       <div
-        className={cn("bar-fill h-full rounded-full gradient-yellow transition-all", barClassName)}
+        className={cn("h-full rounded-full gradient-yellow transition-all duration-300", barClassName)}
         style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
       />
     </div>
@@ -412,13 +412,25 @@ export function Textarea(props: ComponentProps<"textarea">) {
   );
 }
 
-export function Select({ className, ...props }: ComponentProps<"select">) {
+export function Select({ className, style, ...props }: ComponentProps<"select">) {
   const w = wCls(className);
   return (
     <span className={cn("relative inline-flex min-w-0", w && "w-full")}>
       <select
         {...props}
-        className={cn(fieldBase, w, "cursor-pointer appearance-none pr-8 sm:pr-9", className)}
+        style={{
+          WebkitAppearance: "none",
+          MozAppearance: "none",
+          appearance: "none",
+          backgroundImage: "none",
+          ...style,
+        }}
+        className={cn(
+          fieldBase,
+          w,
+          "cursor-pointer whitespace-nowrap pl-3.5 pr-9 sm:pl-4 sm:pr-10 [&::-ms-expand]:hidden",
+          className,
+        )}
       />
       <ChevronDown
         size={15}

@@ -14,7 +14,8 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
 import {
   Avatar,
   Badge,
@@ -32,14 +33,15 @@ import {
   Select,
   Toggle,
 } from "@/components/ui";
+import { apiFetch } from "@/lib/api-client";
 import { grad, pickIconColor } from "@/lib/color";
-import { adminUsers, auditLogs, currentUser } from "@/lib/mock";
-import type { AdminUser } from "@/lib/types";
+import { adminUsers, auditLogs } from "@/lib/mock";
+import type { AdminUser, AuditLog } from "@/lib/types";
 
 const statusTone = { active: "green", suspended: "red", pending: "amber" } as const;
-const roleTone = { "Super Admin": "violet", Admin: "blue", User: "gray" } as const;
+const roleTone = { "Super Admin": "violet", User: "gray" } as const;
 
-const dailyActive = [
+const fallbackDailyActive = [
   { day: "Mon", dau: 3820, signups: 96 },
   { day: "Tue", dau: 4010, signups: 110 },
   { day: "Wed", dau: 3890, signups: 84 },
@@ -49,24 +51,25 @@ const dailyActive = [
   { day: "Sun", dau: 3340, signups: 80 },
 ];
 
-/** Traffic-light thresholds: >= good is green, >= ok is amber, below is red. */
-const thresholds = {
-  dau: { good: 4000, ok: 3500, unit: "active users" },
-  signups: { good: 110, ok: 85, unit: "sign-ups" },
-} as const;
+/** Dynamic traffic-light thresholds scaled to real user count. */
+function getThresholds(metric: "dau" | "signups", totalUsers: number) {
+  const scale = Math.max(totalUsers, 1);
+  if (metric === "dau") {
+    const good = totalUsers > 100 ? 4000 : Math.max(2, Math.ceil(scale * 0.6));
+    const ok = totalUsers > 100 ? 3500 : Math.max(1, Math.ceil(scale * 0.3));
+    return { good, ok, unit: "active users" };
+  }
+  const good = totalUsers > 100 ? 110 : Math.max(2, Math.ceil(scale * 0.4));
+  const ok = totalUsers > 100 ? 85 : 1;
+  return { good, ok, unit: "sign-ups" };
+}
 
-function signal(metric: "dau" | "signups", value: number) {
-  const t = thresholds[metric];
+function signal(metric: "dau" | "signups", value: number, totalUsers: number) {
+  const t = getThresholds(metric, totalUsers);
   if (value >= t.good) return { bar: "#3f9e6a", track: "bg-success/12", text: "text-success", label: "Good" };
   if (value >= t.ok) return { bar: "#f5a623", track: "bg-amber-100/80", text: "text-amber-700", label: "Average" };
   return { bar: "#c4161c", track: "bg-[#c4161c]/10", text: "text-[#c4161c]", label: "Low" };
 }
-
-const platforms = [
-  { label: "Web", value: 46, icon: Globe },
-  { label: "Android", value: 34, icon: Smartphone },
-  { label: "iOS", value: 20, icon: Smartphone },
-];
 
 const permissionRows = [
   { key: "manageUsers", label: "Manage users" },
@@ -77,10 +80,31 @@ const permissionRows = [
 ] as const;
 
 type PermKey = (typeof permissionRows)[number]["key"];
-type Matrix = Record<"Admin" | "User", Record<PermKey, boolean>>;
+type Matrix = { USER: Record<PermKey, boolean> };
 
 export default function AdminPage() {
-  const [users, setUsers] = useState<AdminUser[]>(adminUsers);
+  const { user, dbReady } = useAuth();
+  const [users, setUsers] = useState<AdminUser[]>(() => (dbReady ? [] : adminUsers));
+  const [canAssignRoles, setCanAssignRoles] = useState(user.isPrimarySuperAdmin);
+  const [dailyActive, setDailyActive] = useState(() => (dbReady ? [] : fallbackDailyActive));
+  const [platformSplit, setPlatformSplit] = useState(() =>
+    dbReady
+      ? [
+          { label: "Web", value: 0, icon: Globe },
+          { label: "Android", value: 0, icon: Smartphone },
+          { label: "iOS", value: 0, icon: Smartphone },
+        ]
+      : [
+          { label: "Web", value: 46, icon: Globe },
+          { label: "Android", value: 34, icon: Smartphone },
+          { label: "iOS", value: 20, icon: Smartphone },
+        ],
+  );
+  const [overviewStats, setOverviewStats] = useState(() =>
+    dbReady
+      ? { totalUsers: 0, activeToday: 0, tasksCreated: 0, signupsThisWeek: 0 }
+      : { totalUsers: adminUsers.length, activeToday: 5, tasksCreated: 52, signupsThisWeek: 2 },
+  );
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | AdminUser["status"]>("all");
   const [adding, setAdding] = useState(false);
@@ -88,11 +112,46 @@ export default function AdminPage() {
   const [draft, setDraft] = useState({ name: "", email: "", role: "User" as AdminUser["role"] });
   const [sys, setSys] = useState({ registration: true, twoFactor: false, maintenance: false });
   const [perms, setPerms] = useState<Matrix>({
-    Admin: { manageUsers: true, viewAnalytics: true, editSettings: false, viewAudit: true, exportData: false },
-    User: { manageUsers: false, viewAnalytics: false, editSettings: false, viewAudit: false, exportData: false },
+    USER: { manageUsers: false, viewAnalytics: false, editSettings: false, viewAudit: false, exportData: false },
   });
   const [range, setRange] = useState<"dau" | "signups">("dau");
-  const [log, setLog] = useState(auditLogs);
+  const [log, setLog] = useState<AuditLog[]>(() => (dbReady ? [] : auditLogs));
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!dbReady || user.role !== "Super Admin") return;
+    let active = true;
+    apiFetch<{
+      canAssignRoles: boolean;
+      stats: typeof overviewStats;
+      dailyActive: typeof fallbackDailyActive;
+      platforms: Array<{ label: string; value: number }>;
+      users: AdminUser[];
+      settings: typeof sys;
+      permissions: Matrix;
+      auditLogs: AuditLog[];
+    }>("/api/admin/overview")
+      .then((res) => {
+        if (!active) return;
+        setCanAssignRoles(res.canAssignRoles);
+        setOverviewStats(res.stats);
+        setDailyActive(res.dailyActive);
+        setPlatformSplit(
+          res.platforms.map((p) => ({
+            ...p,
+            icon: p.label === "Web" ? Globe : Smartphone,
+          })),
+        );
+        setUsers(res.users);
+        setSys(res.settings);
+        if (res.permissions?.USER) setPerms(res.permissions);
+        setLog(res.auditLogs);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [dbReady, user.role]);
 
   const filtered = useMemo(
     () =>
@@ -107,15 +166,48 @@ export default function AdminPage() {
   const count = (s: AdminUser["status"]) => users.filter((u) => u.status === s).length;
 
   const record = (action: string, target: string) =>
-    setLog((l) => [{ id: crypto.randomUUID(), actor: "Tanzeel Naveed", action, target, time: "Just now" }, ...l].slice(0, 20));
+    setLog((l) => [{ id: crypto.randomUUID(), actor: user.name, action, target, time: "Just now" }, ...l].slice(0, 20));
 
-  const patch = (u: AdminUser, p: Partial<AdminUser>, action: string) => {
+  const patch = async (u: AdminUser, p: Partial<AdminUser>, action: string) => {
+    setActionError(null);
+    if (dbReady) {
+      try {
+        const res = await apiFetch<{ user: AdminUser }>(`/api/admin/users/${u.id}`, {
+          method: "PATCH",
+          json: {
+            ...(p.role !== undefined ? { role: p.role } : {}),
+            ...(p.status !== undefined ? { status: p.status } : {}),
+          },
+        });
+        setUsers((us) => us.map((x) => (x.id === u.id ? res.user : x)));
+        record(action, u.email);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Action failed");
+      }
+      return;
+    }
     setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, ...p } : x)));
     record(action, u.email);
   };
 
-  const add = () => {
+  const add = async () => {
     if (!draft.name.trim() || !draft.email.trim()) return;
+    setActionError(null);
+    if (dbReady) {
+      try {
+        const res = await apiFetch<{ user: AdminUser }>("/api/admin/users", {
+          method: "POST",
+          json: draft,
+        });
+        setUsers((us) => [res.user, ...us]);
+        record("Created account", draft.email);
+        setAdding(false);
+        setDraft({ name: "", email: "", role: "User" });
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Failed to create account");
+      }
+      return;
+    }
     setUsers((us) => [
       { id: crypto.randomUUID(), ...draft, status: "pending", joined: "Today", lastActive: "Never", devices: 0 },
       ...us,
@@ -125,21 +217,38 @@ export default function AdminPage() {
     setDraft({ name: "", email: "", role: "User" });
   };
 
-  const maxVal = Math.max(...dailyActive.map((d) => d[range]));
+  const deleteUser = async () => {
+    if (!toDelete) return;
+    setActionError(null);
+    if (dbReady) {
+      try {
+        await apiFetch(`/api/admin/users/${toDelete.id}`, { method: "DELETE" });
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Failed to delete account");
+        setToDelete(null);
+        return;
+      }
+    }
+    setUsers((us) => us.filter((x) => x.id !== toDelete.id));
+    record("Deleted account", toDelete.email);
+    setToDelete(null);
+  };
+
+  const maxVal = Math.max(1, ...dailyActive.map((d) => d[range]));
 
   const stats = [
-    { l: "Total users", v: "12,824", d: "+128 this week", i: Users },
-    { l: "Active today", v: "4,208", d: "68% of users", i: Activity },
-    { l: "Tasks created", v: "52.4k", d: "+9% vs last week", i: CheckCircle2 },
+    { l: "Total users", v: overviewStats.totalUsers.toLocaleString(), d: `+${overviewStats.signupsThisWeek} this week`, i: Users },
+    { l: "Active today", v: overviewStats.activeToday.toLocaleString(), d: `${overviewStats.totalUsers ? Math.round((overviewStats.activeToday / overviewStats.totalUsers) * 100) : 0}% of users`, i: Activity },
+    { l: "Tasks created", v: overviewStats.tasksCreated.toLocaleString(), d: "Across platform", i: CheckCircle2 },
     { l: "Suspended", v: String(count("suspended")), d: `${count("pending")} pending approval`, i: Ban },
   ];
 
-  if (currentUser.role !== "Super Admin") {
+  if (user.role !== "Super Admin") {
     return (
       <Card className="mx-auto mt-10 max-w-md p-8 text-center">
         <ShieldCheck size={32} className="mx-auto text-ink-2" />
         <h1 className="mt-3 text-xl font-extrabold">Super Admins only</h1>
-        <p className="mt-1 text-sm text-muted">Ask a Super Admin to give you this role.</p>
+        <p className="mt-1 text-sm text-muted">Ask the primary Super Admin to give you this role.</p>
       </Card>
     );
   }
@@ -149,13 +258,23 @@ export default function AdminPage() {
       <PageHeader
         eyebrow="Super admin"
         title="Admin console"
-        description="Platform-wide overview, user management, roles and audit logs."
+        description={
+          canAssignRoles
+            ? "Primary Super Admin: full platform overview, role assignment, users, and audit logs."
+            : "Super Admin view: platform overview, user status, system settings, and audit logs."
+        }
         actions={
           <Button onClick={() => setAdding(true)}>
             <UserPlus size={20} /> Create account
           </Button>
         }
       />
+
+      {actionError && (
+        <div className="mb-5 rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-semibold text-danger">
+          {actionError}
+        </div>
+      )}
 
       {/* stats */}
       <div className="mb-6 grid grid-cols-2 gap-5 lg:grid-cols-4">
@@ -192,7 +311,8 @@ export default function AdminPage() {
           />
           <div className="flex h-48 items-stretch gap-4">
             {dailyActive.map((d, di) => {
-              const sig = signal(range, d[range]);
+              const t = getThresholds(range, overviewStats.totalUsers);
+              const sig = signal(range, d[range], overviewStats.totalUsers);
               return (
                 <div key={d.day} className="flex flex-1 flex-col items-center gap-2">
                   <span className={cn("text-[13px] sm:text-[15px] font-extrabold", sig.text)}>
@@ -200,7 +320,7 @@ export default function AdminPage() {
                   </span>
                   <div
                     className={cn("relative mx-auto w-3 flex-1 overflow-hidden rounded-full", sig.track)}
-                    title={`${d.day}: ${d[range].toLocaleString()} ${thresholds[range].unit} · ${sig.label}`}
+                    title={`${d.day}: ${d[range].toLocaleString()} ${t.unit} · ${sig.label}`}
                   >
                     <div
                       className="ui-signal bar-grow absolute inset-x-0 bottom-0 rounded-full transition-all"
@@ -212,23 +332,31 @@ export default function AdminPage() {
               );
             })}
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line-soft pt-3 text-xs font-semibold text-ink-2">
-            <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-full" style={{ background: grad("#3f9e6a") }} /> Good · {thresholds[range].good.toLocaleString()}+
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-full" style={{ background: grad("#f5a623") }} /> Average · {thresholds[range].ok.toLocaleString()} to {(thresholds[range].good - 1).toLocaleString()}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-3 rounded-full" style={{ background: grad("#c4161c") }} /> Low · below {thresholds[range].ok.toLocaleString()}
-            </span>
-          </div>
+          {(() => {
+            const t = getThresholds(range, overviewStats.totalUsers);
+            return (
+              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line-soft pt-3 text-xs font-semibold text-ink-2">
+                <span className="flex items-center gap-1.5">
+                  <span className="size-3 rounded-full" style={{ background: grad("#3f9e6a") }} /> Good · {t.good.toLocaleString()}+
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="size-3 rounded-full" style={{ background: grad("#f5a623") }} /> Average ·{" "}
+                  {t.ok >= t.good - 1
+                    ? t.ok.toLocaleString()
+                    : `${t.ok.toLocaleString()} to ${(t.good - 1).toLocaleString()}`}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="size-3 rounded-full" style={{ background: grad("#c4161c") }} /> Low · below {t.ok.toLocaleString()}
+                </span>
+              </div>
+            );
+          })()}
         </Card>
 
         <Card className="p-7">
           <SectionTitle num="Platforms" title="Where users sign in" />
           <ul className="space-y-5">
-            {platforms.map((p) => (
+            {platformSplit.map((p) => (
               <li key={p.label}>
                 <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
                   <p.icon size={19} className="text-ink-2" /> {p.label}
@@ -260,13 +388,13 @@ export default function AdminPage() {
               ]}
             />
             <div className="relative w-full sm:w-64">
-              <Search size={19} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+              <Search size={19} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-muted" />
               <Input
                 aria-label="Search users"
                 placeholder="Search name, email, role…"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                className="rounded-full pl-9"
+                className="rounded-full pl-11 sm:pl-11"
               />
             </div>
           </div>
@@ -297,8 +425,12 @@ export default function AdminPage() {
                     </div>
                   </td>
                   <td className="px-3 py-3">
-                    {u.role === "Super Admin" ? (
-                      <Badge tone={roleTone[u.role]}><ShieldCheck size={15} /> Super Admin</Badge>
+                    {u.isPrimarySuperAdmin || !canAssignRoles ? (
+                      <Badge tone={roleTone[u.role]}>
+                        {u.role === "Super Admin" && <ShieldCheck size={15} />}
+                        {u.role}
+                        {u.isPrimarySuperAdmin ? " (Primary)" : ""}
+                      </Badge>
                     ) : (
                       <Select
                         aria-label={`Role for ${u.name}`}
@@ -306,9 +438,8 @@ export default function AdminPage() {
                         onChange={(e) => patch(u, { role: e.target.value as AdminUser["role"] }, `Changed role to ${e.target.value}`)}
                         className="w-auto rounded-full py-1 text-xs"
                       >
-                        <option>User</option>
-                        <option>Admin</option>
-                        <option>Super Admin</option>
+                        <option value="User">User</option>
+                        <option value="Super Admin">Super Admin</option>
                       </Select>
                     )}
                   </td>
@@ -328,13 +459,14 @@ export default function AdminPage() {
                           <UserCheck size={18} />
                         </IconButton>
                       ) : (
-                        u.role !== "Super Admin" && (
+                        !u.isPrimarySuperAdmin &&
+                        (u.role !== "Super Admin" || canAssignRoles) && (
                           <IconButton label="Suspend" className="size-8" onClick={() => patch(u, { status: "suspended" }, "Suspended account")}>
                             <Ban size={18} />
                           </IconButton>
                         )
                       )}
-                      {u.role !== "Super Admin" && (
+                      {!u.isPrimarySuperAdmin && (u.role !== "Super Admin" || canAssignRoles) && (
                         <IconButton label="Delete" className="size-8 hover:!bg-danger/10 hover:!text-danger" onClick={() => setToDelete(u)}>
                           <Trash2 size={18} />
                         </IconButton>
@@ -359,7 +491,6 @@ export default function AdminPage() {
                 <tr className="text-left text-[13px] sm:text-[15px] uppercase tracking-wider text-muted">
                   <th className="pb-3 font-bold">Permission</th>
                   <th className="pb-3 text-center font-bold">Super<span className="hidden sm:inline"> Admin</span></th>
-                  <th className="pb-3 text-center font-bold">Admin</th>
                   <th className="pb-3 text-center font-bold">User</th>
                 </tr>
               </thead>
@@ -368,20 +499,26 @@ export default function AdminPage() {
                   <tr key={r.key} className="border-t border-line-soft">
                     <td className="py-3 font-semibold">{r.label}</td>
                     <td className="py-3 text-center"><Badge tone="green">Always</Badge></td>
-                    {(["Admin", "User"] as const).map((role) => (
-                      <td key={role} className="py-3">
-                        <div className="flex justify-center">
-                          <Toggle
-                            label={`${r.label} for ${role}`}
-                            checked={perms[role][r.key]}
-                            onChange={(v) => {
-                              setPerms((p) => ({ ...p, [role]: { ...p[role], [r.key]: v } }));
-                              record(`${v ? "Granted" : "Revoked"} “${r.label}”`, `Role: ${role}`);
-                            }}
-                          />
-                        </div>
-                      </td>
-                    ))}
+                    <td className="py-3">
+                      <div className="flex justify-center">
+                        <Toggle
+                          label={`${r.label} for User`}
+                          checked={perms.USER[r.key]}
+                          onChange={(v) => {
+                            const nextPerms: Matrix = { USER: { ...perms.USER, [r.key]: v } };
+                            setPerms(nextPerms);
+                            const action = `${v ? "Granted" : "Revoked"} “${r.label}”`;
+                            record(action, "Role: User");
+                            if (dbReady) {
+                              void apiFetch("/api/admin/settings", {
+                                method: "PATCH",
+                                json: { permissions: nextPerms, auditAction: action, auditTarget: "Role: User" },
+                              }).catch(() => undefined);
+                            }
+                          }}
+                        />
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -408,7 +545,14 @@ export default function AdminPage() {
                     checked={sys[s.k as keyof typeof sys]}
                     onChange={(v) => {
                       setSys((p) => ({ ...p, [s.k]: v }));
-                      record(`${v ? "Enabled" : "Disabled"} ${s.l}`, "System settings");
+                      const action = `${v ? "Enabled" : "Disabled"} ${s.l}`;
+                      record(action, "System settings");
+                      if (dbReady) {
+                        void apiFetch("/api/admin/settings", {
+                          method: "PATCH",
+                          json: { [s.k]: v, auditAction: action, auditTarget: "System settings" },
+                        }).catch(() => undefined);
+                      }
                     }}
                   />
                 </li>
@@ -453,10 +597,13 @@ export default function AdminPage() {
           <Field label="Full name"><Input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
           <Field label="Email"><Input type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} /></Field>
           <Field label="Role">
-            <Select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as AdminUser["role"] })}>
-              <option>User</option>
-              <option>Admin</option>
-              <option>Super Admin</option>
+            <Select
+              value={draft.role}
+              disabled={!canAssignRoles}
+              onChange={(e) => setDraft({ ...draft, role: e.target.value as AdminUser["role"] })}
+            >
+              <option value="User">User</option>
+              {canAssignRoles && <option value="Super Admin">Super Admin</option>}
             </Select>
           </Field>
         </div>
@@ -470,15 +617,7 @@ export default function AdminPage() {
         footer={
           <>
             <Button variant="ghost" onClick={() => setToDelete(null)}>Cancel</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                if (!toDelete) return;
-                setUsers((us) => us.filter((x) => x.id !== toDelete.id));
-                record("Deleted account", toDelete.email);
-                setToDelete(null);
-              }}
-            >
+            <Button variant="danger" onClick={deleteUser}>
               <Trash2 size={19} /> Delete permanently
             </Button>
           </>

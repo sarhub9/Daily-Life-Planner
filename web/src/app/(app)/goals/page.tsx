@@ -1,7 +1,9 @@
 "use client";
 
 import { CalendarClock, Plus, Target } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
+import { apiFetch } from "@/lib/api-client";
 import {
   Badge,
   Button,
@@ -27,16 +29,37 @@ const catTone: Record<string, "amber" | "green" | "blue" | "violet" | "red" | "b
 };
 
 export default function GoalsPage() {
-  const [goals, setGoals] = useState<Goal[]>(seed);
+  const { dbReady } = useAuth();
+  const [goals, setGoals] = useState<Goal[]>(() => (dbReady ? [] : seed));
   const [term, setTerm] = useState<"all" | "short" | "long">("all");
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState({ title: "", category: "Career", term: "short" as Goal["term"], deadline: "" });
+  const [draft, setDraft] = useState({
+    title: "",
+    category: "Career",
+    term: "short" as Goal["term"],
+    target: "",
+    deadline: "",
+    milestonesText: "",
+  });
+
+  useEffect(() => {
+    if (!dbReady) return;
+    let active = true;
+    apiFetch<{ goals: Goal[] }>("/api/goals")
+      .then((res) => {
+        if (active) setGoals(res.goals);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [dbReady]);
 
   const list = goals.filter((g) => term === "all" || g.term === term);
-  const avg = Math.round(goals.reduce((a, g) => a + g.progress, 0) / goals.length);
+  const avg = goals.length ? Math.round(goals.reduce((a, g) => a + g.progress, 0) / goals.length) : 0;
   const achieved = goals.filter((g) => g.progress >= 100).length;
 
-  const toggleMilestone = (gid: string, mid: string) =>
+  const toggleMilestone = async (gid: string, mid: string) => {
     setGoals((gs) =>
       gs.map((g) => {
         if (g.id !== gid) return g;
@@ -45,9 +68,43 @@ export default function GoalsPage() {
         return { ...g, milestones, progress };
       }),
     );
+    if (dbReady) {
+      const res = await apiFetch<{ goal: Goal }>(`/api/goals/${gid}/milestones/${mid}/toggle`, {
+        method: "POST",
+      }).catch(() => null);
+      if (res?.goal) {
+        setGoals((gs) => gs.map((g) => (g.id === gid ? res.goal : g)));
+      }
+    }
+  };
 
-  const add = () => {
+  const add = async () => {
     if (!draft.title.trim()) return;
+    const parsedMilestones = draft.milestonesText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((title) => ({ title, done: false }));
+    const milestones = parsedMilestones.length ? parsedMilestones : [{ title: "First milestone", done: false }];
+    if (dbReady) {
+      const res = await apiFetch<{ goal: Goal }>("/api/goals", {
+        method: "POST",
+        json: {
+          title: draft.title,
+          category: draft.category,
+          term: draft.term,
+          target: draft.target || "Not set",
+          deadline: draft.deadline || null,
+          milestones,
+        },
+      }).catch(() => null);
+      if (res?.goal) {
+        setGoals((gs) => [res.goal, ...gs]);
+        setAdding(false);
+        setDraft({ title: "", category: "Career", term: "short", target: "", deadline: "", milestonesText: "" });
+        return;
+      }
+    }
     setGoals((gs) => [
       {
         id: crypto.randomUUID(),
@@ -55,14 +112,14 @@ export default function GoalsPage() {
         category: draft.category,
         term: draft.term,
         progress: 0,
-        target: "Not set",
+        target: draft.target || "Not set",
         deadline: draft.deadline || "No deadline",
-        milestones: [{ id: crypto.randomUUID(), title: "First milestone", done: false }],
+        milestones: milestones.map((m) => ({ id: crypto.randomUUID(), ...m })),
       },
       ...gs,
     ]);
     setAdding(false);
-    setDraft({ title: "", category: "Career", term: "short", deadline: "" });
+    setDraft({ title: "", category: "Career", term: "short", target: "", deadline: "", milestonesText: "" });
   };
 
   return (
@@ -96,7 +153,7 @@ export default function GoalsPage() {
           </Ring>
           <div>
             <p className="text-sm font-bold">Average progress</p>
-            <p className="text-xs text-muted">Across {goals.length} goals</p>
+            <p className="text-xs text-muted">Across {goals.length} {goals.length === 1 ? "goal" : "goals"}</p>
           </div>
         </Card>
         <Card className="p-5 sm:p-5">
@@ -160,7 +217,7 @@ export default function GoalsPage() {
           <Field label="Goal">
             <Input autoFocus value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="What do you want to achieve?" />
           </Field>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid gap-4 sm:grid-cols-[1fr_1.15fr_1fr]">
             <Field label="Category">
               <Select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
                 {["Career", "Health", "Learning", "Finance"].map((c) => <option key={c}>{c}</option>)}
@@ -174,6 +231,14 @@ export default function GoalsPage() {
             </Field>
             <Field label="Deadline">
               <Input value={draft.deadline} onChange={(e) => setDraft({ ...draft, deadline: e.target.value })} placeholder="Mar 30" />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Target">
+              <Input value={draft.target} onChange={(e) => setDraft({ ...draft, target: e.target.value })} placeholder="e.g. 24 books" />
+            </Field>
+            <Field label="Milestones">
+              <Input value={draft.milestonesText} onChange={(e) => setDraft({ ...draft, milestonesText: e.target.value })} placeholder="Draft, Review, Launch (comma separated)" />
             </Field>
           </div>
         </div>

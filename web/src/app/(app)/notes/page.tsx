@@ -15,7 +15,9 @@ import {
   Search,
   Underline,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
+import { apiFetch } from "@/lib/api-client";
 import {
   Badge,
   Button,
@@ -26,8 +28,8 @@ import {
   PageHeader,
   Select,
 } from "@/components/ui";
-import { noteFolders, notes as seed, tasks } from "@/lib/mock";
-import type { Note } from "@/lib/types";
+import { noteFolders, notes as seed, tasks as seedTasks } from "@/lib/mock";
+import type { Note, Task } from "@/lib/types";
 
 const moods = ["😞", "😕", "😐", "🙂", "😄"];
 
@@ -65,14 +67,43 @@ function Editor({
 }
 
 export default function NotesPage() {
-  const [notes, setNotes] = useState<Note[]>(seed);
+  const { dbReady } = useAuth();
+  const [notes, setNotes] = useState<Note[]>(() => (dbReady ? [] : seed));
+  const [tasks, setTasks] = useState<Task[]>(() => (dbReady ? [] : seedTasks));
   const [folder, setFolder] = useState("All notes");
   const [q, setQ] = useState("");
   const [tag, setTag] = useState<string | null>(null);
-  const [activeId, setActiveId] = useState<string>(seed[0].id);
+  const [activeId, setActiveId] = useState<string>(() => (dbReady ? "" : seed[0].id));
   // phones show either the list or the editor, never both stacked
   const [editing, setEditing] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!dbReady) return;
+    let active = true;
+    const sync = () => {
+      Promise.all([
+        apiFetch<{ notes: Note[] }>("/api/notes"),
+        apiFetch<{ tasks: Task[] }>("/api/tasks"),
+      ])
+        .then(([nRes, tRes]) => {
+          if (!active) return;
+          setNotes(nRes.notes);
+          setTasks(tRes.tasks);
+          if (nRes.notes.length) {
+            setActiveId((prev) => (nRes.notes.some((x) => x.id === prev) ? prev : nRes.notes[0].id));
+          }
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    window.addEventListener("dlp:refresh", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("dlp:refresh", sync);
+    };
+  }, [dbReady]);
 
   const allTags = useMemo(
     () => Array.from(new Set(notes.flatMap((n) => n.tags))).sort(),
@@ -90,20 +121,44 @@ export default function NotesPage() {
 
   const active = notes.find((n) => n.id === activeId) ?? filtered[0];
 
-  const update = (patch: Partial<Note>) =>
-    setNotes((ns) => ns.map((n) => (n.id === active?.id ? { ...n, ...patch } : n)));
+  const update = (patch: Partial<Note>) => {
+    if (!active) return;
+    const id = active.id;
+    setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+    if (dbReady) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        void apiFetch(`/api/notes/${id}`, { method: "PATCH", json: patch }).catch(() => undefined);
+      }, 400);
+    }
+  };
 
-  const create = (kind: Note["kind"]) => {
-    const n: Note = {
-      id: crypto.randomUUID(),
+  const create = async (kind: Note["kind"]) => {
+    const payload = {
       title: kind === "journal" ? "Today's reflection" : "Untitled note",
-      excerpt: "",
       body: "",
       folder: kind === "journal" ? "Journal" : folder === "All notes" ? "Personal" : folder,
-      tags: [],
-      updated: "Just now",
+      tags: [] as string[],
       kind,
-      mood: kind === "journal" ? 3 : undefined,
+      mood: kind === "journal" ? (3 as const) : undefined,
+    };
+    if (dbReady) {
+      const res = await apiFetch<{ note: Note }>("/api/notes", {
+        method: "POST",
+        json: payload,
+      }).catch(() => null);
+      if (res?.note) {
+        setNotes((ns) => [res.note, ...ns]);
+        setActiveId(res.note.id);
+        setEditing(true);
+        return;
+      }
+    }
+    const n: Note = {
+      id: crypto.randomUUID(),
+      ...payload,
+      excerpt: "",
+      updated: "Just now",
     };
     setNotes((ns) => [n, ...ns]);
     setActiveId(n.id);
@@ -213,13 +268,13 @@ export default function NotesPage() {
         {/* list */}
         <div className={cn("space-y-4", editing && "hidden lg:block")}>
           <div className="relative">
-            <Search size={19} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-muted" />
+            <Search size={19} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-muted" />
             <Input
               aria-label="Search notes"
               placeholder="Search notes…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              className="rounded-full bg-[var(--glass)] backdrop-blur-lg pl-9"
+              className="rounded-full bg-[var(--glass)] backdrop-blur-lg pl-11 sm:pl-11"
             />
           </div>
           <div className="space-y-2.5 lg:max-h-[70vh] lg:overflow-y-auto lg:pr-1">
@@ -297,7 +352,7 @@ export default function NotesPage() {
                 aria-label="Link to task"
                 value={active.linkedTask ?? ""}
                 onChange={(e) => update({ linkedTask: e.target.value || undefined })}
-                className="w-auto max-w-48 rounded-full py-1 text-xs"
+                className="w-auto max-w-64 truncate rounded-full py-1 text-xs"
               >
                 <option value="">Link to task…</option>
                 {tasks.map((t) => <option key={t.id}>{t.title}</option>)}

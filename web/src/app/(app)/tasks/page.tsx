@@ -13,8 +13,10 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { apiFetch } from "@/lib/api-client";
 import {
   Badge,
   Button,
@@ -195,13 +197,32 @@ function TaskCard({
 }
 
 function Tasks() {
-  const [tasks, setTasks] = useState<Task[]>(seed);
+  const { dbReady } = useAuth();
+  const [tasks, setTasks] = useState<Task[]>(() => (dbReady ? [] : seed));
   const [view, setView] = useState<"list" | "board">("list");
   const [q, setQ] = useState("");
   const [prio, setPrio] = useState<"all" | Priority>("all");
   const [cat, setCat] = useState("all");
   const [editing, setEditing] = useState<Task | null>(null);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
+
+  useEffect(() => {
+    if (!dbReady) return;
+    let active = true;
+    const sync = () => {
+      apiFetch<{ tasks: Task[] }>("/api/tasks")
+        .then((res) => {
+          if (active) setTasks(res.tasks);
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    window.addEventListener("dlp:refresh", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("dlp:refresh", sync);
+    };
+  }, [dbReady]);
 
   const filtered = useMemo(
     () =>
@@ -217,20 +238,53 @@ function Tasks() {
 
   const overdue = tasks.filter((t) => t.dueOffset < 0 && t.status !== "done");
 
-  const toggle = (id: string) =>
-    setTasks((ts) =>
-      ts.map((t) =>
-        t.id === id ? { ...t, status: t.status === "done" ? "todo" : "done" } : t,
-      ),
-    );
-  const dup = (t: Task) =>
+  const toggle = async (id: string) => {
+    const target = tasks.find((t) => t.id === id);
+    if (!target) return;
+    const nextStatus: TaskStatus = target.status === "done" ? "todo" : "done";
+    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
+    if (dbReady) {
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } }).catch(() => undefined);
+    }
+  };
+  const dup = async (t: Task) => {
+    if (dbReady) {
+      const res = await apiFetch<{ task: Task }>(`/api/tasks/${t.id}/duplicate`, { method: "POST" }).catch(() => null);
+      if (res?.task) {
+        setTasks((ts) => [res.task, ...ts]);
+        return;
+      }
+    }
     setTasks((ts) => [
       { ...t, id: crypto.randomUUID(), title: `${t.title} (copy)`, status: "todo" },
       ...ts,
     ]);
-  const del = (id: string) => setTasks((ts) => ts.filter((t) => t.id !== id));
-  const save = () => {
+  };
+  const del = async (id: string) => {
+    setTasks((ts) => ts.filter((t) => t.id !== id));
+    if (dbReady) {
+      await apiFetch(`/api/tasks/${id}`, { method: "DELETE" }).catch(() => undefined);
+    }
+  };
+  const save = async () => {
     if (!editing || !editing.title.trim()) return;
+    if (dbReady) {
+      if (editing.id) {
+        const res = await apiFetch<{ task: Task }>(`/api/tasks/${editing.id}`, {
+          method: "PATCH",
+          json: editing,
+        }).catch(() => null);
+        if (res?.task) setTasks((ts) => ts.map((t) => (t.id === editing.id ? res.task : t)));
+      } else {
+        const res = await apiFetch<{ task: Task }>("/api/tasks", {
+          method: "POST",
+          json: editing,
+        }).catch(() => null);
+        if (res?.task) setTasks((ts) => [res.task, ...ts]);
+      }
+      setEditing(null);
+      return;
+    }
     setTasks((ts) =>
       editing.id
         ? ts.map((t) => (t.id === editing.id ? editing : t))
@@ -238,8 +292,12 @@ function Tasks() {
     );
     setEditing(null);
   };
-  const move = (id: string, status: TaskStatus) =>
+  const move = async (id: string, status: TaskStatus) => {
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status } : t)));
+    if (dbReady) {
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status } }).catch(() => undefined);
+    }
+  };
 
   const handlers = (t: Task) => ({
     onToggle: () => toggle(t.id),
@@ -285,13 +343,13 @@ function Tasks() {
 
       <div className="mb-5 flex flex-wrap items-center gap-4">
         <div className="relative min-w-52 flex-1">
-          <Search size={19} className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-muted" />
+          <Search size={19} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-muted" />
           <Input
             aria-label="Search tasks"
             placeholder="Search tasks or tags…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="rounded-full pl-9"
+            className="rounded-full pl-11 sm:pl-11"
           />
         </div>
         <Select

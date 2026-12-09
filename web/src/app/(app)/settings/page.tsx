@@ -9,7 +9,10 @@ import {
   Tablet,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
+import { apiFetch } from "@/lib/api-client";
 import {
   Avatar,
   Badge,
@@ -23,18 +26,111 @@ import {
   SectionTitle,
   Select,
 } from "@/components/ui";
-import { currentUser } from "@/lib/mock";
 
-const sessions = [
+const fallbackSessions = [
   { id: "s1", device: "Chrome on Windows", place: "Lahore, PK", last: "Active now", icon: Laptop, current: true },
   { id: "s2", device: "Tanzeel's iPhone 15", place: "Lahore, PK", last: "2 hours ago", icon: Smartphone, current: false },
   { id: "s3", device: "Pixel 8 (Android)", place: "Karachi, PK", last: "Yesterday", icon: Tablet, current: false },
 ];
 
 export default function SettingsPage() {
-  const [list, setList] = useState(sessions);
+  const router = useRouter();
+  const { user, dbReady, refreshUser } = useAuth();
+  const [form, setForm] = useState<{
+    name?: string;
+    email?: string;
+    city?: string;
+    timezone?: string;
+  }>({});
+  const name = form.name ?? user.name;
+  const email = form.email ?? user.email;
+  const city = form.city ?? user.city;
+  const timezone = form.timezone ?? (user.timezone || "Asia/Karachi");
+  const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirm: "" });
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [list, setList] = useState(() => (dbReady ? [] : fallbackSessions));
   const [confirm, setConfirm] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!dbReady) return;
+    void apiFetch<{
+      sessions: Array<{ id: string; device: string; platform: string; place: string; last: string; current: boolean }>;
+    }>("/api/users/me/sessions")
+      .then((res) => {
+        setList(
+          res.sessions.map((s) => ({
+            id: s.id,
+            device: s.device,
+            place: s.place,
+            last: s.last,
+            current: s.current,
+            icon: s.platform === "ios" ? Smartphone : s.platform === "android" ? Tablet : Laptop,
+          })),
+        );
+      })
+      .catch(() => undefined);
+  }, [dbReady]);
+
+  const saveProfile = async () => {
+    if (dbReady) {
+      await apiFetch("/api/users/me", {
+        method: "PATCH",
+        json: { name, email, city, timezone },
+      }).catch(() => undefined);
+      await refreshUser();
+    }
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  const updatePassword = async () => {
+    setPwMsg(null);
+    if (!pw.newPassword || pw.newPassword !== pw.confirm) {
+      setPwMsg("New passwords do not match");
+      return;
+    }
+    if (dbReady) {
+      try {
+        await apiFetch("/api/users/me/password", {
+          method: "PATCH",
+          json: { currentPassword: pw.currentPassword, newPassword: pw.newPassword },
+        });
+        setPw({ currentPassword: "", newPassword: "", confirm: "" });
+        setPwMsg("Password updated");
+      } catch (err) {
+        setPwMsg(err instanceof Error ? err.message : "Failed to update password");
+      }
+    }
+  };
+
+  const exportData = async () => {
+    if (!dbReady) return;
+    const data = await apiFetch<Record<string, unknown>>("/api/users/me/export").catch(() => null);
+    if (!data) return;
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "daily-life-planner-export.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const revokeSession = async (id: string) => {
+    setList((l) => l.filter((x) => x.id !== id));
+    if (dbReady) {
+      await apiFetch(`/api/users/me/sessions/${id}`, { method: "DELETE" }).catch(() => undefined);
+    }
+  };
+
+  const deleteAccount = async () => {
+    if (dbReady) {
+      await apiFetch("/api/users/me", { method: "DELETE" }).catch(() => undefined);
+      router.push("/login");
+    }
+    setConfirm(false);
+  };
 
   return (
     <>
@@ -49,40 +145,51 @@ export default function SettingsPage() {
           <Card className="p-7">
             <SectionTitle num="Profile" title="Personal information" />
             <div className="mb-5 flex items-center gap-5">
-              <Avatar name={currentUser.name} size={64} />
+              <Avatar name={user.name} size={64} />
               <div>
-                <p className="text-lg font-extrabold">{currentUser.name}</p>
+                <p className="text-lg font-extrabold">{user.name}</p>
                 <div className="mt-1 flex gap-2">
-                  <Badge tone="amber">{currentUser.role}</Badge>
+                  <Badge tone="amber">{user.role}</Badge>
                 </div>
               </div>
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field label="Full name"><Input defaultValue={currentUser.name} /></Field>
-              <Field label="Email"><Input type="email" defaultValue={currentUser.email} /></Field>
-              <Field label="City (for weather)"><Input defaultValue={currentUser.city} /></Field>
+              <Field label="Full name"><Input value={name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} /></Field>
+              <Field label="Email"><Input type="email" value={email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></Field>
+              <Field label="City (for weather)"><Input value={city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} /></Field>
               <Field label="Timezone">
-                <Select defaultValue="PKT">
-                  <option value="PKT">Asia/Karachi (PKT)</option>
-                  <option>UTC</option>
-                  <option>America/New_York</option>
+                <Select value={timezone} onChange={(e) => setForm((f) => ({ ...f, timezone: e.target.value }))}>
+                  <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
+                  <option value="UTC">UTC</option>
+                  <option value="America/New_York">America/New_York</option>
                 </Select>
               </Field>
             </div>
             <div className="mt-5 flex items-center justify-end gap-4">
               {saved && <span className="text-xs font-semibold text-success">Saved ✓</span>}
-              <Button onClick={() => { setSaved(true); setTimeout(() => setSaved(false), 2000); }}>Save changes</Button>
+              <Button onClick={saveProfile}>Save changes</Button>
             </div>
           </Card>
 
           <Card className="p-7">
             <SectionTitle num="Security" title="Change password" />
             <div className="grid gap-5 sm:grid-cols-2">
-              <div className="sm:col-span-2"><Field label="Current password"><Input type="password" placeholder="••••••••" /></Field></div>
-              <Field label="New password"><Input type="password" placeholder="At least 8 characters" /></Field>
-              <Field label="Confirm new password"><Input type="password" /></Field>
+              <div className="sm:col-span-2">
+                <Field label="Current password">
+                  <Input type="password" placeholder="••••••••" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />
+                </Field>
+              </div>
+              <Field label="New password">
+                <Input type="password" placeholder="At least 8 characters" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />
+              </Field>
+              <Field label="Confirm new password">
+                <Input type="password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
+              </Field>
             </div>
-            <div className="mt-5 flex justify-end"><Button variant="outline">Update password</Button></div>
+            <div className="mt-5 flex items-center justify-end gap-4">
+              {pwMsg && <span className="text-xs font-semibold text-ink-2">{pwMsg}</span>}
+              <Button variant="outline" onClick={updatePassword}>Update password</Button>
+            </div>
           </Card>
         </div>
 
@@ -100,7 +207,7 @@ export default function SettingsPage() {
                   {s.current ? (
                     <Badge tone="green">This device</Badge>
                   ) : (
-                    <Button variant="ghost" size="sm" onClick={() => setList((l) => l.filter((x) => x.id !== s.id))}>
+                    <Button variant="ghost" size="sm" onClick={() => revokeSession(s.id)}>
                       <LogOut size={17} /> Sign out
                     </Button>
                   )}
@@ -115,7 +222,7 @@ export default function SettingsPage() {
               Download a copy of all your tasks, notes, habits and goals, or permanently delete your account.
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline"><Download size={19} /> Export my data</Button>
+              <Button variant="outline" onClick={exportData}><Download size={19} /> Export my data</Button>
               <Button variant="danger" onClick={() => setConfirm(true)}><Trash2 size={19} /> Delete account</Button>
             </div>
           </Card>
@@ -129,7 +236,7 @@ export default function SettingsPage() {
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirm(false)}>Keep my account</Button>
-            <Button variant="danger" onClick={() => setConfirm(false)}>Yes, delete everything</Button>
+            <Button variant="danger" onClick={deleteAccount}>Yes, delete everything</Button>
           </>
         }
       >

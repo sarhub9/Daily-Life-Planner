@@ -12,7 +12,9 @@ import {
   Moon,
   Smartphone,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
+import { apiFetch, notifyRefresh } from "@/lib/api-client";
 import {
   Button,
   Card,
@@ -30,7 +32,8 @@ import type { AppNotification } from "@/lib/types";
 const kindIcon = { reminder: AlarmClock, task: ListChecks, habit: Flame, system: Bell } as const;
 
 export default function NotificationsPage() {
-  const [items, setItems] = useState<AppNotification[]>(seed);
+  const { dbReady } = useAuth();
+  const [items, setItems] = useState<AppNotification[]>(() => (dbReady ? [] : seed));
   const [prefs, setPrefs] = useState({
     push: true,
     email: true,
@@ -42,10 +45,69 @@ export default function NotificationsPage() {
     quiet: true,
   });
   const [quiet, setQuiet] = useState({ from: "22:00", to: "07:00" });
+  const [snoozeDefault, setSnoozeDefault] = useState("10");
   const [snooze, setSnooze] = useState<string | null>(null);
 
-  const set = (k: keyof typeof prefs) => (v: boolean) => setPrefs((p) => ({ ...p, [k]: v }));
+  useEffect(() => {
+    if (!dbReady) return;
+    let active = true;
+    const sync = () => {
+      apiFetch<{
+        notifications: AppNotification[];
+        preferences: typeof prefs & { quietFrom: string; quietTo: string; defaultSnoozeMinutes: number };
+      }>("/api/notifications")
+        .then((res) => {
+          if (!active) return;
+          setItems(res.notifications);
+          setPrefs({
+            push: res.preferences.push,
+            email: res.preferences.email,
+            local: res.preferences.local,
+            tasks: res.preferences.tasks,
+            habits: res.preferences.habits,
+            events: res.preferences.events,
+            digest: res.preferences.digest,
+            quiet: res.preferences.quiet,
+          });
+          setQuiet({ from: res.preferences.quietFrom, to: res.preferences.quietTo });
+          setSnoozeDefault(String(res.preferences.defaultSnoozeMinutes));
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    window.addEventListener("dlp:refresh", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("dlp:refresh", sync);
+    };
+  }, [dbReady]);
+
+  const set = (k: keyof typeof prefs) => (v: boolean) => {
+    setPrefs((p) => ({ ...p, [k]: v }));
+    if (dbReady) {
+      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { [k]: v } }).catch(() => undefined);
+    }
+  };
   const unread = items.filter((i) => i.unread).length;
+
+  const markAllRead = async () => {
+    setItems((is) => is.map((i) => ({ ...i, unread: false })));
+    if (dbReady) {
+      await apiFetch("/api/notifications/read-all", { method: "POST" }).catch(() => undefined);
+      notifyRefresh();
+    }
+  };
+
+  const snoozeItem = async (id: string, label: string) => {
+    setSnooze(id + label);
+    const mins = label === "10 min" ? 10 : label === "1 hour" ? 60 : 1440;
+    if (dbReady) {
+      await apiFetch(`/api/notifications/${id}`, {
+        method: "PATCH",
+        json: { snoozeMinutes: mins, unread: false },
+      }).catch(() => undefined);
+    }
+  };
 
   return (
     <>
@@ -56,7 +118,7 @@ export default function NotificationsPage() {
         actions={
           <Button
             variant="outline"
-            onClick={() => setItems((is) => is.map((i) => ({ ...i, unread: false })))}
+            onClick={markAllRead}
             disabled={!unread}
           >
             <CheckCheck size={19} /> Mark all read
@@ -89,7 +151,7 @@ export default function NotificationsPage() {
                             key={s}
                             size="sm"
                             variant={snooze === n.id + s ? "amber" : "outline"}
-                            onClick={() => setSnooze(n.id + s)}
+                            onClick={() => snoozeItem(n.id, s)}
                           >
                             Snooze {s}
                           </Button>
@@ -154,14 +216,49 @@ export default function NotificationsPage() {
             </div>
             <div className={cn("grid grid-cols-2 gap-4", !prefs.quiet && "pointer-events-none opacity-40")}>
               <label className="text-xs font-semibold text-ink-2">From
-                <Input type="time" value={quiet.from} onChange={(e) => setQuiet({ ...quiet, from: e.target.value })} className="mt-1.5" />
+                <Input
+                  type="time"
+                  value={quiet.from}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setQuiet({ ...quiet, from: val });
+                    if (dbReady) {
+                      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietFrom: val } }).catch(() => undefined);
+                    }
+                  }}
+                  className="mt-1.5"
+                />
               </label>
               <label className="text-xs font-semibold text-ink-2">To
-                <Input type="time" value={quiet.to} onChange={(e) => setQuiet({ ...quiet, to: e.target.value })} className="mt-1.5" />
+                <Input
+                  type="time"
+                  value={quiet.to}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setQuiet({ ...quiet, to: val });
+                    if (dbReady) {
+                      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietTo: val } }).catch(() => undefined);
+                    }
+                  }}
+                  className="mt-1.5"
+                />
               </label>
             </div>
             <label className="mt-4 block text-xs font-semibold text-ink-2">Default snooze
-              <Select defaultValue="10" className="mt-1.5">
+              <Select
+                value={snoozeDefault}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSnoozeDefault(val);
+                  if (dbReady) {
+                    void apiFetch("/api/notifications/preferences", {
+                      method: "PATCH",
+                      json: { defaultSnoozeMinutes: Number(val) },
+                    }).catch(() => undefined);
+                  }
+                }}
+                className="mt-1.5"
+              >
                 <option value="5">5 minutes</option>
                 <option value="10">10 minutes</option>
                 <option value="30">30 minutes</option>

@@ -26,7 +26,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { currentUser, notifications } from "@/lib/mock";
+import { useAuth } from "./auth-provider";
+import { apiFetch, notifyRefresh } from "@/lib/api-client";
+import { notifications as mockNotifications } from "@/lib/mock";
+import type { AppNotification, CurrentUser } from "@/lib/types";
 import { Avatar, cn } from "./ui";
 import { NotificationMenu } from "./notification-menu";
 import { QuickAdd } from "./quick-add";
@@ -119,16 +122,20 @@ function SidebarContent({
   onNavigate,
   unread,
   large,
+  user,
+  onLogout,
 }: {
   onNavigate?: () => void;
   unread: number;
   large?: boolean;
+  user: CurrentUser;
+  onLogout: () => void;
 }) {
   const pathname = usePathname();
   const is = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
-  const isAdmin = currentUser.role === "Super Admin";
+  const isAdmin = user.role === "Super Admin";
   const items = [...nav, ...(isAdmin ? [secondary[2]] : [])];
 
   if (!large) {
@@ -145,11 +152,11 @@ function SidebarContent({
         <div className="mx-6 my-5 border-t border-line" />
         <Link href="/settings" className="mx-3 flex items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-amber-100">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ffc93c,#ff9f1c)] text-lg font-bold text-white ring-4 ring-[#fde3b0]">
-            {currentUser.first[0]}
+            {user.first[0]}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1 text-[12px] sm:text-[14px] font-bold leading-tight">
-              <span className="truncate">{currentUser.name}</span>
+              <span className="truncate">{user.name}</span>
               <ChevronDown size={14} className="shrink-0" />
             </span>
             <span className="block text-xs text-muted">Stay productive!</span>
@@ -158,12 +165,13 @@ function SidebarContent({
         <div className="flex-1" />
         <div className="space-y-1 px-3 pb-5">
           <NavItem {...secondary[1]} active={is("/settings")} onClick={onNavigate} />
-          <Link
-            href="/login"
-            className="flex items-center gap-3.5 rounded-xl px-4 py-2.5 text-[13px] sm:text-[15px] font-medium text-ink-2 transition hover:bg-amber-100"
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex w-full items-center gap-3.5 rounded-xl px-4 py-2.5 text-[13px] sm:text-[15px] font-medium text-ink-2 transition hover:bg-amber-100"
           >
             <LogOut size={22} strokeWidth={1.8} /> Logout
-          </Link>
+          </button>
         </div>
       </div>
     );
@@ -187,18 +195,19 @@ function SidebarContent({
       <div className="border-t border-line/70 p-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
         <div className="rounded-2xl border border-line bg-white p-3 shadow-card">
           <div className="flex items-center gap-3">
-            <Avatar name={currentUser.name} size={40} />
+            <Avatar name={user.name} size={40} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] sm:text-[15px] font-extrabold leading-tight">{currentUser.name}</p>
-              <p className="mt-0.5 truncate text-[11px] sm:text-[12.5px] text-muted">{currentUser.email}</p>
+              <p className="truncate text-[13px] sm:text-[15px] font-extrabold leading-tight">{user.name}</p>
+              <p className="mt-0.5 truncate text-[11px] sm:text-[12.5px] text-muted">{user.email}</p>
             </div>
           </div>
-          <Link
-            href="/login"
-            className="mt-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-danger/30 bg-danger/10 text-[12px] sm:text-[14px] font-bold !text-danger transition active:scale-[0.98]"
+          <button
+            type="button"
+            onClick={onLogout}
+            className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-danger/30 bg-danger/10 text-[12px] sm:text-[14px] font-bold !text-danger transition active:scale-[0.98]"
           >
             <LogOut size={16} /> Log out
-          </Link>
+          </button>
         </div>
       </div>
     </div>
@@ -254,15 +263,50 @@ function MobileTabs({ onMore, onAdd }: { onMore: () => void; onAdd: () => void }
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
+  const { user, dbReady, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [quick, setQuick] = useState(false);
-  const [items, setItems] = useState(notifications);
+  const [items, setItems] = useState<AppNotification[]>(() => (dbReady ? [] : mockNotifications));
   const [bell, setBell] = useState(false);
   const [bellM, setBellM] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const unread = items.filter((n) => n.unread).length;
   const closeBell = useCallback(() => setBell(false), []);
   const closeBellM = useCallback(() => setBellM(false), []);
+
+  useEffect(() => {
+    if (!dbReady) return;
+    let active = true;
+    const sync = () => {
+      apiFetch<{ notifications: AppNotification[] }>("/api/notifications")
+        .then((data) => {
+          if (active) setItems(data.notifications);
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    window.addEventListener("dlp:refresh", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("dlp:refresh", sync);
+    };
+  }, [dbReady]);
+
+  const markAllRead = async () => {
+    setItems((is) => is.map((n) => ({ ...n, unread: false })));
+    if (dbReady) {
+      await apiFetch("/api/notifications/read-all", { method: "POST" }).catch(() => undefined);
+      notifyRefresh();
+    }
+  };
+
+  const markRead = async (id: string) => {
+    setItems((is) => is.map((n) => (n.id === id ? { ...n, unread: false } : n)));
+    if (dbReady) {
+      await apiFetch(`/api/notifications/${id}`, { method: "PATCH", json: { unread: false } }).catch(() => undefined);
+      notifyRefresh();
+    }
+  };
 
   // "/" focuses search, like most productivity apps
   useEffect(() => {
@@ -281,7 +325,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen max-lg:min-h-dvh lg:pl-60">
       {/* desktop sidebar */}
       <aside className="sidebar-bg fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-line/60 lg:block dark:border-r-0 dark:bg-surface">
-        <SidebarContent unread={unread} />
+        <SidebarContent unread={unread} user={user} onLogout={logout} />
       </aside>
 
       {/* mobile menu: slides in from the left, fades the backdrop, and animates out too */}
@@ -312,7 +356,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           >
             <X size={16} />
           </button>
-          <SidebarContent unread={unread} onNavigate={() => setOpen(false)} large />
+          <SidebarContent unread={unread} onNavigate={() => setOpen(false)} large user={user} onLogout={logout} />
         </aside>
       </div>
 
@@ -332,10 +376,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           open={bell}
           onToggle={() => setBell((b) => !b)}
           onClose={closeBell}
-          onMarkAll={() => setItems((is) => is.map((n) => ({ ...n, unread: false })))}
-          onRead={(id) =>
-            setItems((is) => is.map((n) => (n.id === id ? { ...n, unread: false } : n)))
-          }
+          onMarkAll={markAllRead}
+          onRead={markRead}
         />
         <button
           onClick={() => setQuick(true)}
@@ -360,10 +402,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           open={bellM}
           onToggle={() => setBellM((b) => !b)}
           onClose={closeBellM}
-          onMarkAll={() => setItems((is) => is.map((n) => ({ ...n, unread: false })))}
-          onRead={(id) =>
-            setItems((is) => is.map((n) => (n.id === id ? { ...n, unread: false } : n)))
-          }
+          onMarkAll={markAllRead}
+          onRead={markRead}
         />
       </header>
 

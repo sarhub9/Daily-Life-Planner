@@ -10,12 +10,16 @@ import type {
 } from "./types";
 
 export const currentUser = {
+  id: "u1",
   name: "Tanzeel Naveed",
   first: "Tanzeel",
   email: "tanzeel@dailyplanner.app",
   // Only a Super Admin sees the Super Admin page. Swap for the real role from the API.
-  role: "Super Admin" as "Super Admin" | "Admin" | "User",
+  role: "Super Admin" as "Super Admin" | "User",
+  isPrimarySuperAdmin: true,
+  status: "active" as const,
   city: "Lahore",
+  timezone: "Asia/Karachi",
   temp: 24,
   condition: "Sunny",
 };
@@ -356,12 +360,11 @@ export const notifications: AppNotification[] = [
 ];
 
 export const adminUsers: AdminUser[] = [
-  { id: "u1", name: "Tanzeel Naveed", email: "tanzeel@dailyplanner.app", role: "Super Admin", status: "active", joined: "Mar 12, 2026", lastActive: "2 min ago", devices: 3 },
-  { id: "u2", name: "Hamza Ali", email: "hamza@dailyplanner.app", role: "Admin", status: "active", joined: "Jan 4, 2026", lastActive: "1 hour ago", devices: 2 },
+  { id: "u1", name: "Tanzeel Naveed", email: "tanzeel@dailyplanner.app", role: "Super Admin", isPrimarySuperAdmin: true, status: "active", joined: "Mar 12, 2026", lastActive: "2 min ago", devices: 3 },
+  { id: "u2", name: "Hamza Ali", email: "hamza@dailyplanner.app", role: "User", status: "active", joined: "Jan 4, 2026", lastActive: "1 hour ago", devices: 2 },
   { id: "u3", name: "Sara Khan", email: "sara.khan@mail.com", role: "User", status: "active", joined: "Apr 22, 2026", lastActive: "Today", devices: 1 },
   { id: "u4", name: "Omar Farooq", email: "omar.f@mail.com", role: "User", status: "suspended", joined: "Feb 8, 2026", lastActive: "3 weeks ago", devices: 1 },
   { id: "u5", name: "Ayesha Malik", email: "ayesha@mail.com", role: "User", status: "pending", joined: "Dec 6, 2026", lastActive: "Never", devices: 0 },
-  { id: "u6", name: "Tanzeel Naveed", email: "tanzeel@dailyplanner.app", role: "Super Admin", status: "active", joined: "Jan 1, 2026", lastActive: "Now", devices: 2 },
   { id: "u7", name: "Daniel Reed", email: "daniel.r@mail.com", role: "User", status: "active", joined: "May 30, 2026", lastActive: "Yesterday", devices: 2 },
 ];
 

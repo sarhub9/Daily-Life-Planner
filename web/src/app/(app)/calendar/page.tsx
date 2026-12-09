@@ -9,8 +9,10 @@ import {
   Repeat,
   Timer,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { apiFetch } from "@/lib/api-client";
 import {
   Badge,
   Button,
@@ -119,14 +121,14 @@ function EventBlock({
       }}
     >
       {compact ? (
-        <p className="truncate font-bold leading-snug">
+        <p className="truncate text-xs font-bold leading-snug">
           {e.title}
           <span className="font-medium opacity-70"> · {fmtHour(e.start)}</span>
         </p>
       ) : (
         <>
-          <p className="line-clamp-2 break-words font-bold leading-tight">{e.title}</p>
-          <p className="truncate text-[13px] sm:text-[15px] text-ink-2">
+          <p className="truncate text-xs font-bold leading-tight sm:text-sm">{e.title}</p>
+          <p className="truncate text-[11px] text-ink-2 sm:text-xs">
             {fmtHour(e.start)} to {fmtHour(e.end)}
           </p>
         </>
@@ -136,11 +138,30 @@ function EventBlock({
 }
 
 function Calendar() {
-  const [events, setEvents] = useState<CalendarEvent[]>(seed);
+  const { dbReady } = useAuth();
+  const [events, setEvents] = useState<CalendarEvent[]>(() => (dbReady ? [] : seed));
   const [view, setView] = useState<View>("week");
   const [cursor, setCursor] = useState(0); // day offset from today
   const [dialog, setDialog] = useState(false);
   const [draft, setDraft] = useState({ title: "", day: 0, start: 9, end: 10, type: "meeting" as CalendarEvent["type"] });
+
+  useEffect(() => {
+    if (!dbReady) return;
+    let active = true;
+    const sync = () => {
+      apiFetch<{ events: CalendarEvent[] }>("/api/events")
+        .then((res) => {
+          if (active) setEvents(res.events);
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    window.addEventListener("dlp:refresh", sync);
+    return () => {
+      active = false;
+      window.removeEventListener("dlp:refresh", sync);
+    };
+  }, [dbReady]);
 
   const today = startOfDay(new Date());
   const focusDate = addDays(today, cursor);
@@ -157,17 +178,21 @@ function Calendar() {
       ? [cursor]
       : Array.from({ length: 7 }, (_, i) => weekOffset0 + i);
 
-  const onDrop = (ev: React.DragEvent, dayOffset: number, hour?: number) => {
+  const onDrop = async (ev: React.DragEvent, dayOffset: number, hour?: number) => {
     ev.preventDefault();
     const id = ev.dataTransfer.getData("text/plain");
-    setEvents((es) =>
-      es.map((e) => {
-        if (e.id !== id) return e;
-        const dur = e.end - e.start;
-        const start = hour ?? e.start;
-        return { ...e, dayOffset, start, end: start + dur };
-      }),
-    );
+    const target = events.find((e) => e.id === id);
+    if (!target) return;
+    const dur = target.end - target.start;
+    const start = hour ?? target.start;
+    const end = start + dur;
+    setEvents((es) => es.map((e) => (e.id === id ? { ...e, dayOffset, start, end } : e)));
+    if (dbReady) {
+      await apiFetch(`/api/events/${id}`, {
+        method: "PATCH",
+        json: { dayOffset, start, end },
+      }).catch(() => undefined);
+    }
   };
 
   const nextEvent = events
@@ -184,8 +209,26 @@ function Calendar() {
     return `in ${Math.round(mins / 1440)} days`;
   })();
 
-  const add = () => {
+  const add = async () => {
     if (!draft.title.trim()) return;
+    if (dbReady) {
+      const res = await apiFetch<{ event: CalendarEvent }>("/api/events", {
+        method: "POST",
+        json: {
+          title: draft.title,
+          dayOffset: draft.day,
+          start: draft.start,
+          end: draft.end,
+          type: draft.type,
+        },
+      }).catch(() => null);
+      if (res?.event) {
+        setEvents((es) => [...es, res.event]);
+        setDialog(false);
+        setDraft({ title: "", day: 0, start: 9, end: 10, type: "meeting" });
+        return;
+      }
+    }
     setEvents((es) => [
       ...es,
       { id: crypto.randomUUID(), title: draft.title, dayOffset: draft.day, start: draft.start, end: draft.end, type: draft.type },
@@ -327,7 +370,7 @@ function Calendar() {
                         className="pr-2 text-right text-[13px] sm:text-[15px] font-semibold text-muted"
                         style={{ height: ROW }}
                       >
-                        <span className="relative -top-1.5">{fmtHour(h)}</span>
+                        <span className="relative top-0.5">{fmtHour(h)}</span>
                       </div>
                     ))}
                   </div>

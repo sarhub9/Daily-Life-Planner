@@ -109,6 +109,12 @@ body {
   color: var(--ink);
 }
 
+select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+}
+
 .gradient-amber {
   background: linear-gradient(135deg, #ffefd0 0%, #fddca0 100%);
   color: #14110c;
