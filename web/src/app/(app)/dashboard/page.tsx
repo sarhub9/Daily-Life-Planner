@@ -112,7 +112,7 @@ function StatCard({ icon, value, label, bar }: { icon: ReactNode; value: string;
     <div className="flex items-center gap-2.5 rounded-[20px] border border-line bg-surface px-3 py-4 min-[360px]:gap-3 min-[360px]:px-3.5 shadow-card sm:gap-4 sm:rounded-[24px] sm:px-5 sm:py-5">
       <span className="stat-icon flex size-9 shrink-0 min-[360px]:size-11 sm:size-14 items-center justify-center rounded-full text-amber-500">{icon}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[17px] font-extrabold leading-none tracking-tight min-[360px]:text-[19px] sm:text-[26px]">{value}</p>
+        <p className="truncate text-[14px] font-extrabold leading-none tracking-tight min-[360px]:text-[19px] sm:text-[26px]">{value}</p>
         <p className="mt-1.5 text-[13px] text-muted sm:text-[15px]">{label}</p>
         {bar !== undefined && (
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#f3ece0]">
@@ -191,8 +191,8 @@ function Dashboard() {
         <section className={card}>
           <div className="mb-4 flex items-center justify-between gap-2 sm:mb-5">
             <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-              <CalendarDays className="size-7 text-amber-500 sm:size-8" strokeWidth={2.2} />
-              <h2 className="text-[19px] font-bold tracking-tight sm:text-[22px]">Today&apos;s Schedule</h2>
+              <CalendarDays className="size-6 text-amber-500 sm:size-8" strokeWidth={2.2} />
+              <h2 className="text-[16px] font-bold tracking-tight sm:text-[22px]">Today&apos;s Schedule</h2>
             </div>
             <ViewAll href="/calendar">View Calendar</ViewAll>
           </div>
@@ -236,19 +236,19 @@ function Dashboard() {
                   />
                   <div
                     className={cn(
-                      "flex min-h-[64px] min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-3 py-2.5 sm:min-h-[72px] sm:gap-4 sm:px-5 sm:py-3",
+                      "flex min-h-[54px] min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-3 py-2.5 sm:min-h-[72px] sm:gap-4 sm:px-5 sm:py-3",
                       current ? "border border-[#fbd593] bg-[#fff1d6]" : "bg-[#f7f4f0]",
                     )}
                   >
-                    <Icon className={cn("size-6 shrink-0 sm:size-[30px]", cls)} strokeWidth={2} />
+                    <Icon className={cn("size-5 shrink-0 sm:size-[30px]", cls)} strokeWidth={2} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[12.5px] text-ink-2 sm:text-[14px]">
                         {fmtHour(e.start).replace(":00", "")} – {fmtHour(e.end).replace(":00", "")}
                       </p>
-                      <p className="truncate text-[14.5px] font-semibold leading-snug sm:text-[16px]">{e.title}</p>
+                      <p className="truncate text-[12px] font-semibold leading-snug sm:text-[16px]">{e.title}</p>
                       <div className="mt-1.5 min-[420px]:hidden">{statusBadge}</div>
                       {e.location && (
-                        <p className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-muted">
+                        <p className="mt-0.5 flex items-center gap-1.5 text-[11px] sm:text-[13.5px] text-muted">
                           {e.location === "Zoom" ? <Video size={13} fill="currentColor" /> : <MapPin size={14} fill="currentColor" />}
                           {e.location}
                         </p>
@@ -267,10 +267,10 @@ function Dashboard() {
         <section className={card}>
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#ffb12a,#f68a05)] text-white">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#ffb12a,#f68a05)] text-white max-sm:size-8">
                 <Check size={22} strokeWidth={3.2} />
               </span>
-              <h2 className="text-[19px] font-bold tracking-tight sm:text-[22px]">Priority Tasks</h2>
+              <h2 className="text-[16px] font-bold tracking-tight sm:text-[22px]">Priority Tasks</h2>
             </div>
             <ViewAll href="/tasks">View All</ViewAll>
           </div>
@@ -278,16 +278,16 @@ function Dashboard() {
             {priority.map((t) => {
               const p = prio[t.priority];
               return (
-                <li key={t.id} className="flex items-center gap-3 py-3.5 sm:gap-4 sm:py-4">
+                <li key={t.id} className="flex items-center gap-3 py-2.5 sm:gap-4 sm:py-4">
                   <button
                     role="checkbox"
                     aria-checked={t.status === "done"}
                     aria-label={`Complete ${t.title}`}
                     onClick={() => toggleTask(t.id)}
-                    className="size-8 shrink-0 rounded-full border-2 border-[#e2dcd3] sm:size-9 bg-white transition hover:border-amber-500"
+                    className="size-6 shrink-0 rounded-full border-2 border-[#e2dcd3] sm:size-9 bg-white transition hover:border-amber-500"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-medium sm:text-[16px]">{t.title}</p>
+                    <p className="truncate text-[13px] font-medium sm:text-[16px]">{t.title}</p>
                     <p className="truncate text-[13px] text-muted sm:text-[13.5px]">
                       {t.category} <span className="text-[#ef4444]">•</span>{" "}
                       <span className={t.dueOffset < 0 ? "text-[#ef4444]" : undefined}>{dueLabel(t.dueOffset)}</span>
@@ -310,10 +310,10 @@ function Dashboard() {
         <section className={card}>
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-3">
-              <Flame className="size-9 text-amber-500 sm:size-10" fill="currentColor" strokeWidth={1.5} />
+              <Flame className="size-7 text-amber-500 sm:size-10" fill="currentColor" strokeWidth={1.5} />
               <div>
-                <h2 className="text-[19px] font-bold leading-tight tracking-tight sm:text-[22px]">Habits Today</h2>
-                <p className="text-[14.5px] text-ink-2">
+                <h2 className="text-[16px] font-bold leading-tight tracking-tight sm:text-[22px]">Habits Today</h2>
+                <p className="text-[12px] sm:text-[14.5px] text-ink-2">
                   {habitsDone} of {habitState.length} done
                 </p>
               </div>
@@ -330,7 +330,7 @@ function Dashboard() {
                 onClick={() => toggleHabit(h.id)}
                 aria-pressed={h.doneToday}
                 className={cn(
-                  "flex min-w-0 items-center gap-3 rounded-2xl px-4 py-3.5 text-left text-[14.5px] font-medium transition sm:gap-4 sm:px-5 sm:py-4 sm:text-[15px]",
+                  "flex min-w-0 items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-[12px] font-medium transition sm:gap-4 sm:px-5 sm:py-4 sm:text-[15px]",
                   h.doneToday ? "bg-[#fff0d2]" : "bg-[#f7f4f0] hover:bg-[#f1ece5]",
                 )}
               >
@@ -352,8 +352,8 @@ function Dashboard() {
         <section className={card}>
           <div className="mb-5 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <Target className="size-8 text-amber-500 sm:size-[38px]" strokeWidth={2.2} />
-              <h2 className="text-[19px] font-bold tracking-tight sm:text-[22px]">Goals in Progress</h2>
+              <Target className="size-6 text-amber-500 sm:size-[38px]" strokeWidth={2.2} />
+              <h2 className="text-[16px] font-bold tracking-tight sm:text-[22px]">Goals in Progress</h2>
             </div>
             <ViewAll href="/goals">View All</ViewAll>
           </div>
@@ -379,11 +379,11 @@ function Dashboard() {
                   strokeDashoffset={C - (C * goal.progress) / 100}
                 />
               </svg>
-              <span className="absolute inset-0 flex items-center justify-center text-[22px] font-extrabold sm:text-[28px]">{goal.progress}%</span>
+              <span className="absolute inset-0 flex items-center justify-center text-[18px] font-extrabold sm:text-[28px]">{goal.progress}%</span>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[16.5px] font-bold leading-snug sm:text-[19px]">{goal.title}</p>
-              <p className="mt-1 text-[14.5px] text-ink-2">Due {goal.deadline}</p>
+              <p className="text-[14px] font-bold leading-snug sm:text-[19px]">{goal.title}</p>
+              <p className="mt-1 text-[12px] sm:text-[14.5px] text-ink-2">Due {goal.deadline}</p>
               <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#f3ece0]">
                 <div className="h-full rounded-full gradient-yellow" style={{ width: `${goal.progress}%` }} />
               </div>
