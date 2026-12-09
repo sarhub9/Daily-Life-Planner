@@ -91,7 +91,6 @@ html {
 
 body {
   background: var(--page-bg);
-  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;

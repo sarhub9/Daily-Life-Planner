@@ -229,7 +229,7 @@ function MobileTabs({ onMore, onAdd }: { onMore: () => void; onAdd: () => void }
   return (
     <nav
       aria-label="Tabs"
-      className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-30 flex items-center rounded-[28px] border border-line bg-white px-2 py-2 shadow-[0_18px_40px_-14px_rgba(180,110,20,0.4)] lg:hidden"
+      className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-30 flex transform-gpu will-change-transform items-center rounded-[28px] border border-line bg-white px-2 py-2 shadow-[0_18px_40px_-14px_rgba(180,110,20,0.4)] lg:hidden"
     >
       {tab("/dashboard", "Home", House)}
       {tab("/tasks", "Tasks", SquareCheckBig)}
