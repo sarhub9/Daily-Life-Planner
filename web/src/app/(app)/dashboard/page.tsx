@@ -109,13 +109,13 @@ function Hero() {
 
 function StatCard({ icon, value, label, bar }: { icon: ReactNode; value: string; label: string; bar?: number }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-[20px] border border-line bg-surface px-3 py-4 min-[360px]:gap-3 min-[360px]:px-3.5 shadow-card sm:gap-4 sm:rounded-[24px] sm:px-5 sm:py-5">
-      <span className="stat-icon flex size-9 shrink-0 min-[360px]:size-11 sm:size-14 items-center justify-center rounded-full text-amber-500">{icon}</span>
+    <div className="flex items-center gap-2 rounded-[18px] border border-line bg-surface px-2.5 py-3 shadow-card sm:gap-4 sm:rounded-[24px] sm:px-5 sm:py-5">
+      <span className="stat-icon flex size-8 shrink-0 items-center justify-center rounded-full text-amber-500 max-sm:[&_svg]:size-4 sm:size-14">{icon}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-extrabold leading-none tracking-tight min-[360px]:text-[19px] sm:text-[26px]">{value}</p>
-        <p className="mt-1.5 text-[13px] text-muted sm:text-[15px]">{label}</p>
+        <p className="truncate text-[14px] font-extrabold leading-none tracking-tight sm:text-[26px]">{value}</p>
+        <p className="mt-1 text-[11.5px] text-muted sm:mt-1.5 sm:text-[15px]">{label}</p>
         {bar !== undefined && (
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#f3ece0]">
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#f3ece0]">
             <div className="h-full rounded-full gradient-yellow" style={{ width: `${bar}%` }} />
           </div>
         )}
