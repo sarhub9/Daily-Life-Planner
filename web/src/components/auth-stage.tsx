@@ -86,11 +86,13 @@ function Illustration() {
   );
 }
 
-function Card({ children }: { children: ReactNode }) {
+function Card({ children, width = 678, compact = false }: { children: ReactNode; width?: number; compact?: boolean }) {
   return (
     <div
-      className="w-[678px] rounded-[48px] bg-white px-[48px] pb-[42px] pt-[71px] shadow-[0_30px_80px_-30px_rgba(180,110,20,0.22)]"
-      style={{ minHeight: 843 }}
+      className={`rounded-[48px] bg-white shadow-[0_30px_80px_-30px_rgba(180,110,20,0.22)] ${
+        compact ? "px-[40px] pb-[44px] pt-[52px]" : "px-[48px] pb-[42px] pt-[71px]"
+      }`}
+      style={{ width, minHeight: compact ? undefined : 843 }}
     >
       {children}
     </div>
@@ -111,7 +113,8 @@ export function AuthStage({ children }: { children: ReactNode }) {
   }, []);
 
   const wide = size.w >= 1000;
-  const scale = wide ? Math.min(size.w / W, size.h / H) : Math.min(1.2, (size.w - 32) / 678);
+  const scale = wide ? Math.min(size.w / W, size.h / H) : Math.min(0.72, Math.max(0.5, size.w / 620));
+  const cardW = Math.min(678, Math.round((size.w - 32) / scale));
 
   return (
     <div ref={ref} className={`fixed inset-0 bg-[#fef7ec] ${wide ? "overflow-hidden" : "overflow-y-auto overflow-x-hidden"}`}>
@@ -162,15 +165,20 @@ export function AuthStage({ children }: { children: ReactNode }) {
       )}
 
       {size.w > 0 && !wide && (
-        <div className="flex min-h-full flex-col items-center py-6">
-          <div className="mb-4 flex items-center gap-3">
-            <AuthLogo size={52} />
-            <span className="text-[24px] font-extrabold leading-tight">
+        <div className="relative flex min-h-full flex-col items-center overflow-hidden px-4 pb-8 pt-8">
+          <div className="pointer-events-none absolute -left-24 -top-24 size-64 rounded-full bg-[#fde8c4]" />
+          <div className="pointer-events-none absolute -right-28 top-40 size-60 rounded-full bg-[#fdeed4]" />
+          <div className="relative mb-6 flex flex-col items-center text-center">
+            <AuthLogo size={72} />
+            <span className="mt-3 text-[26px] font-extrabold leading-tight text-[#14110c]">
               Daily Life <span className="text-[#f58a07]">Planner</span>
             </span>
+            <span className="mt-1 text-[14px] text-[#55546a]">Plan smarter. Live better.</span>
           </div>
-          <div style={{ zoom: scale }}>
-            <Card>{children}</Card>
+          <div className="relative" style={{ zoom: scale }}>
+            <Card width={cardW} compact>
+              {children}
+            </Card>
           </div>
         </div>
       )}
