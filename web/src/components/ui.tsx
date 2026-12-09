@@ -45,9 +45,9 @@ export function Button({
     danger: "bg-[#ffe3e1] text-[#d92d20] hover:brightness-95",
   }[variant];
   const s = {
-    sm: "h-10 px-4 text-[15px]",
-    md: "h-12 px-6 text-[15px]",
-    lg: "h-14 px-8 text-[16px]",
+    sm: "h-9 px-3.5 text-[13px] sm:h-10 sm:px-4 sm:text-[15px]",
+    md: "h-10 px-4 text-[14px] sm:h-12 sm:px-6 sm:text-[15px]",
+    lg: "h-12 px-6 text-[15px] sm:h-14 sm:px-8 sm:text-[16px]",
   }[size];
   return (
     <button
@@ -121,7 +121,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "ui-badge inline-flex items-center gap-1 rounded-full px-3 py-1 text-[15px] font-semibold",
+        "ui-badge inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12.5px] font-semibold sm:text-[15px]",
         t,
         className,
       )}
@@ -251,7 +251,7 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-[32px] font-extrabold tracking-tight text-ink">{title}</h1>
+        <h1 className="text-[24px] font-extrabold sm:text-[32px] tracking-tight text-ink">{title}</h1>
         {description && <p className="mt-1 hidden max-w-xl text-[15px] text-muted sm:block">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -291,7 +291,7 @@ export function SectionTitle({
           </span>
         )}
         <div className="min-w-0">
-          <h2 className="text-[22px] font-bold leading-tight tracking-tight text-ink">{title}</h2>
+          <h2 className="text-[18px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">{title}</h2>
           {subtitle && <p className="mt-0.5 truncate text-[13.5px] text-muted">{subtitle}</p>}
         </div>
       </div>
@@ -360,10 +360,10 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="pop max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-line/60 bg-surface p-5 shadow-pop sm:p-6"
+        className="pop max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-line/60 bg-surface p-4 shadow-pop sm:p-6"
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-xl font-extrabold">{title}</h2>
+          <h2 className="text-[18px] font-extrabold sm:text-xl">{title}</h2>
           <IconButton label="Close" onClick={onClose} className="size-8">
             <X size={16} />
           </IconButton>
@@ -376,7 +376,7 @@ export function Modal({
 }
 
 const fieldBase =
-  "rounded-2xl border border-line bg-white px-5 py-3.5 text-[16px] text-ink placeholder:text-muted/80 focus:border-amber-500 focus:outline-2 focus:outline-amber-300";
+  "rounded-2xl border border-line bg-white px-4 py-2.5 text-[16px] text-ink sm:px-5 sm:py-3.5 placeholder:text-muted/80 focus:border-amber-500 focus:outline-2 focus:outline-amber-300";
 
 export function Field({
   label,

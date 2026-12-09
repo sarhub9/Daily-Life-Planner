@@ -81,6 +81,14 @@ html {
   font-size: 100%;
 }
 
+/* Phones: shrink the rem scale so cards, popups, headings and buttons are not oversized */
+@media (max-width: 639px) {
+  html { font-size: 84%; }
+}
+@media (max-width: 380px) {
+  html { font-size: 76%; }
+}
+
 body {
   background: var(--page-bg);
   background-attachment: fixed;
