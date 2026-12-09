@@ -101,13 +101,13 @@ function TaskCard({
               {t.title}
             </p>
             {done ? (
-              <span className="flex shrink-0 items-center gap-1 rounded-full bg-[linear-gradient(135deg,#1f7a4a,#0f4a2b)] px-2 py-0.5 text-[15px] font-bold !text-white [&_svg]:!text-white">
+              <span className="flex shrink-0 items-center gap-1 rounded-full bg-[linear-gradient(135deg,#1f7a4a,#0f4a2b)] px-2 py-0.5 text-[13px] sm:text-[15px] font-bold !text-white [&_svg]:!text-white">
                 <CircleCheck size={15} /> Done
               </span>
             ) : (
               <span
                 className={cn(
-                  "flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[15px] font-semibold",
+                  "flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[13px] sm:text-[15px] font-semibold",
                   t.dueOffset < 0
                     ? "bg-danger/10 text-danger"
                     : "gradient-amber-soft text-ink-2",
@@ -125,12 +125,12 @@ function TaskCard({
             <PriorityBadge priority={t.priority} />
             <Badge tone="gray">{t.category}</Badge>
             {t.tags.map((g) => (
-              <span key={g} className="text-[15px] font-semibold text-amber-700">
+              <span key={g} className="text-[13px] sm:text-[15px] font-semibold text-amber-700">
                 #{g}
               </span>
             ))}
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-4 text-[15px] text-muted">
+          <div className="mt-2 flex flex-wrap items-center gap-4 text-[13px] sm:text-[15px] text-muted">
             {t.recurring && (
               <span className="flex items-center gap-1">
                 <Repeat size={15} /> {t.recurring}

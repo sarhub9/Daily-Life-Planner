@@ -158,7 +158,7 @@ export default function AnalyticsPage() {
               </div>
 
               <div className="flex gap-4">
-                <div className="flex h-60 flex-col justify-between pb-7 text-[15px] font-semibold text-muted">
+                <div className="flex h-60 flex-col justify-between pb-7 text-[13px] sm:text-[15px] font-semibold text-muted">
                   {[100, 75, 50, 25, 0].map((v) => (
                     <span key={v} className="leading-none">{v}</span>
                   ))}
@@ -203,7 +203,7 @@ export default function AnalyticsPage() {
                   </div>
                   <div className="absolute inset-x-0 bottom-0 flex h-7 items-end">
                     {weeklyScores.map((d) => (
-                      <span key={d.day} className="flex-1 text-center text-[15px] font-bold text-ink-2">
+                      <span key={d.day} className="flex-1 text-center text-[13px] sm:text-[15px] font-bold text-ink-2">
                         {d.day}
                       </span>
                     ))}

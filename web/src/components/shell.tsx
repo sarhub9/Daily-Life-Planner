@@ -61,10 +61,10 @@ export function Logo({ size = 56, onLight = false, stacked = false, compact = fa
     >
       <LogoMark size={size} />
       <span className="leading-none">
-        <span className={cn("block font-extrabold tracking-tight", compact ? "text-[15px]" : "text-[22px]", onLight ? "text-[#14110c]" : "text-ink")}>
+        <span className={cn("block font-extrabold tracking-tight", compact ? "text-[13px] sm:text-[15px]" : "text-[19px] sm:text-[22px]", onLight ? "text-[#14110c]" : "text-ink")}>
           Daily Life
         </span>
-        <span className={cn("block font-extrabold tracking-tight", compact ? "mt-0.5 text-[15px]" : "mt-1 text-[22px]", onLight ? "text-[#14110c]/80" : "text-amber-500")}>
+        <span className={cn("block font-extrabold tracking-tight", compact ? "mt-0.5 text-[13px] sm:text-[15px]" : "mt-1 text-[19px] sm:text-[22px]", onLight ? "text-[#14110c]/80" : "text-amber-500")}>
           Planner
         </span>
       </span>
@@ -95,8 +95,8 @@ function NavItem({
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group flex items-center gap-3.5 rounded-xl px-4 py-2.5 text-[15px] font-medium transition",
-        large && "gap-3 rounded-xl px-3 py-2.5 text-[15px]",
+        "group flex items-center gap-3.5 rounded-xl px-4 py-2.5 text-[13px] sm:text-[15px] font-medium transition",
+        large && "gap-3 rounded-xl px-3 py-2.5 text-[13px] sm:text-[15px]",
         active
           ? "bg-[linear-gradient(90deg,#ffe3b3,#fff0d6)] font-semibold text-ink"
           : "text-ink-2 hover:bg-amber-100",
@@ -148,7 +148,7 @@ function SidebarContent({
             {currentUser.first[0]}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1 text-[14px] font-bold leading-tight">
+            <span className="flex items-center gap-1 text-[12px] sm:text-[14px] font-bold leading-tight">
               <span className="truncate">{currentUser.name}</span>
               <ChevronDown size={14} className="shrink-0" />
             </span>
@@ -160,7 +160,7 @@ function SidebarContent({
           <NavItem {...secondary[1]} active={is("/settings")} onClick={onNavigate} />
           <Link
             href="/login"
-            className="flex items-center gap-3.5 rounded-xl px-4 py-2.5 text-[15px] font-medium text-ink-2 transition hover:bg-amber-100"
+            className="flex items-center gap-3.5 rounded-xl px-4 py-2.5 text-[13px] sm:text-[15px] font-medium text-ink-2 transition hover:bg-amber-100"
           >
             <LogOut size={22} strokeWidth={1.8} /> Logout
           </Link>
@@ -189,13 +189,13 @@ function SidebarContent({
           <div className="flex items-center gap-3">
             <Avatar name={currentUser.name} size={40} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-extrabold leading-tight">{currentUser.name}</p>
-              <p className="mt-0.5 truncate text-[12.5px] text-muted">{currentUser.email}</p>
+              <p className="truncate text-[13px] sm:text-[15px] font-extrabold leading-tight">{currentUser.name}</p>
+              <p className="mt-0.5 truncate text-[11px] sm:text-[12.5px] text-muted">{currentUser.email}</p>
             </div>
           </div>
           <Link
             href="/login"
-            className="mt-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-danger/30 bg-danger/10 text-[14px] font-bold !text-danger transition active:scale-[0.98]"
+            className="mt-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-danger/30 bg-danger/10 text-[12px] sm:text-[14px] font-bold !text-danger transition active:scale-[0.98]"
           >
             <LogOut size={16} /> Log out
           </Link>
@@ -229,19 +229,18 @@ function MobileTabs({ onMore, onAdd }: { onMore: () => void; onAdd: () => void }
   return (
     <nav
       aria-label="Tabs"
-      className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-30 flex items-end rounded-[30px] border border-line bg-white px-2 pb-2 pt-2.5 shadow-[0_18px_40px_-14px_rgba(180,110,20,0.4)] lg:hidden"
+      className="fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-30 flex items-center rounded-[28px] border border-line bg-white px-2 py-2 shadow-[0_18px_40px_-14px_rgba(180,110,20,0.4)] lg:hidden"
     >
       {tab("/dashboard", "Home", House)}
       {tab("/tasks", "Tasks", SquareCheckBig)}
-      <div className="flex flex-1 flex-col items-center">
+      <div className="flex flex-1 items-center justify-center">
         <button
           onClick={onAdd}
           aria-label="Quick add"
-          className="-mt-9 flex size-16 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ffb12a,#f68a05)] text-white shadow-[0_12px_22px_-8px_rgba(246,138,5,0.8)] ring-[6px] ring-white transition active:scale-95"
+          className="flex size-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ffb12a,#f68a05)] text-white shadow-[0_8px_16px_-6px_rgba(246,138,5,0.8)] transition active:scale-95"
         >
-          <Plus size={32} strokeWidth={2.6} />
+          <Plus size={26} strokeWidth={2.6} />
         </button>
-        <span className="mt-1 text-[11px] font-semibold leading-none text-[#8a8174]">Add</span>
       </div>
       {tab("/calendar", "Calendar", CalendarDays)}
       <button onClick={onMore} aria-label="More" className={item(false)}>
@@ -324,7 +323,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             ref={searchRef}
             aria-label="Search"
             placeholder="Search tasks, notes, events..."
-            className="h-12 w-full rounded-full border border-line bg-white pl-12 pr-10 text-[15px] shadow-card placeholder:text-muted focus:border-amber-500 focus:outline-2 focus:outline-amber-300"
+            className="h-12 w-full rounded-full border border-line bg-white pl-12 pr-10 text-[13px] sm:text-[15px] shadow-card placeholder:text-muted focus:border-amber-500 focus:outline-2 focus:outline-amber-300"
           />
         </div>
         <div className="flex-1" />
@@ -340,7 +339,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         />
         <button
           onClick={() => setQuick(true)}
-          className="inline-flex h-12 items-center gap-2 rounded-full bg-[linear-gradient(135deg,#ffb12a,#f68a05)] px-6 text-[15px] font-bold text-white shadow-[0_10px_20px_-8px_rgba(246,138,5,0.7)] transition hover:brightness-105 active:scale-[0.98]"
+          className="inline-flex h-12 items-center gap-2 rounded-full bg-[linear-gradient(135deg,#ffb12a,#f68a05)] px-6 text-[13px] sm:text-[15px] font-bold text-white shadow-[0_10px_20px_-8px_rgba(246,138,5,0.7)] transition hover:brightness-105 active:scale-[0.98]"
         >
           <Plus size={20} strokeWidth={2.4} /> Quick Add
         </button>
@@ -353,7 +352,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <input
             aria-label="Search"
             placeholder="Search tasks, notes..."
-            className="h-12 w-full rounded-full border border-line bg-white pl-11 pr-4 text-[15px] shadow-card placeholder:text-muted focus:border-amber-500 focus:outline-2 focus:outline-amber-300"
+            className="h-12 w-full rounded-full border border-line bg-white pl-11 pr-4 text-[13px] sm:text-[15px] shadow-card placeholder:text-muted focus:border-amber-500 focus:outline-2 focus:outline-amber-300"
           />
         </div>
         <NotificationMenu

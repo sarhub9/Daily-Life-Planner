@@ -252,7 +252,7 @@ export function PageHeader({
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 className="text-[24px] font-extrabold sm:text-[32px] tracking-tight text-ink">{title}</h1>
-        {description && <p className="mt-1 hidden max-w-xl text-[15px] text-muted sm:block">{description}</p>}
+        {description && <p className="mt-1 hidden max-w-xl text-[13px] sm:text-[15px] text-muted sm:block">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -292,7 +292,7 @@ export function SectionTitle({
         )}
         <div className="min-w-0">
           <h2 className="text-[18px] font-bold leading-tight tracking-tight text-ink sm:text-[22px]">{title}</h2>
-          {subtitle && <p className="mt-0.5 truncate text-[13.5px] text-muted">{subtitle}</p>}
+          {subtitle && <p className="mt-0.5 truncate text-[11.5px] sm:text-[13.5px] text-muted">{subtitle}</p>}
         </div>
       </div>
       {action}
@@ -317,7 +317,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           aria-pressed={value === o.value}
           className={cn(
-            "rounded-full px-4 py-1.5 text-[13.5px] font-semibold transition",
+            "rounded-full px-4 py-1.5 text-[11.5px] sm:text-[13.5px] font-semibold transition",
             value === o.value
               ? "bg-[linear-gradient(135deg,#ffb12a,#f68a05)] text-white shadow-sm"
               : "text-muted hover:text-ink",
@@ -376,7 +376,7 @@ export function Modal({
 }
 
 const fieldBase =
-  "rounded-2xl border border-line bg-white px-4 py-2.5 text-[16px] text-ink sm:px-5 sm:py-3.5 placeholder:text-muted/80 focus:border-amber-500 focus:outline-2 focus:outline-amber-300";
+  "rounded-2xl border border-line bg-white px-4 py-2.5 text-[14px] sm:text-[16px] text-ink sm:px-5 sm:py-3.5 placeholder:text-muted/80 focus:border-amber-500 focus:outline-2 focus:outline-amber-300";
 
 export function Field({
   label,
@@ -418,7 +418,7 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
     <span className={cn("relative inline-flex min-w-0", w && "w-full")}>
       <select
         {...props}
-        className={cn(fieldBase, w, "cursor-pointer appearance-none pr-9", className)}
+        className={cn(fieldBase, w, "cursor-pointer appearance-none pr-8 sm:pr-9", className)}
       />
       <ChevronDown
         size={15}

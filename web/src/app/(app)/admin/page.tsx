@@ -195,7 +195,7 @@ export default function AdminPage() {
               const sig = signal(range, d[range]);
               return (
                 <div key={d.day} className="flex flex-1 flex-col items-center gap-2">
-                  <span className={cn("text-[15px] font-extrabold", sig.text)}>
+                  <span className={cn("text-[13px] sm:text-[15px] font-extrabold", sig.text)}>
                     {d[range].toLocaleString()}
                   </span>
                   <div
@@ -207,7 +207,7 @@ export default function AdminPage() {
                       style={{ height: `${(d[range] / maxVal) * 100}%`, background: grad(sig.bar), ["--i" as string]: di }}
                     />
                   </div>
-                  <span className="text-[15px] font-bold text-muted">{d.day}</span>
+                  <span className="text-[13px] sm:text-[15px] font-bold text-muted">{d.day}</span>
                 </div>
               );
             })}
@@ -274,7 +274,7 @@ export default function AdminPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm md:min-w-[760px]">
             <thead>
-              <tr className="border-b border-line-soft bg-amber-100/40 text-[15px] uppercase tracking-wider text-muted">
+              <tr className="border-b border-line-soft bg-amber-100/40 text-[13px] sm:text-[15px] uppercase tracking-wider text-muted">
                 <th className="px-5 py-3 font-bold">User</th>
                 <th className="px-3 py-3 font-bold">Role</th>
                 <th className="px-3 py-3 font-bold">Status</th>
@@ -356,7 +356,7 @@ export default function AdminPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm sm:min-w-[420px]">
               <thead>
-                <tr className="text-left text-[15px] uppercase tracking-wider text-muted">
+                <tr className="text-left text-[13px] sm:text-[15px] uppercase tracking-wider text-muted">
                   <th className="pb-3 font-bold">Permission</th>
                   <th className="pb-3 text-center font-bold">Super<span className="hidden sm:inline"> Admin</span></th>
                   <th className="pb-3 text-center font-bold">Admin</th>
@@ -429,7 +429,7 @@ export default function AdminPage() {
                 <p className="text-sm font-bold">{l.action}</p>
                 <p className="truncate text-xs text-muted">{l.actor} · {l.target}</p>
               </div>
-              <span className="ml-auto shrink-0 text-[15px] text-muted">{l.time}</span>
+              <span className="ml-auto shrink-0 text-[13px] sm:text-[15px] text-muted">{l.time}</span>
             </li>
           ))}
         </ol>

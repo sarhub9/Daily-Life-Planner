@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ClientOnly } from "@/components/client-only";
 import { cn } from "@/components/ui";
 import { dueLabel, fmtHour, greeting } from "@/lib/date";
@@ -37,7 +37,52 @@ function ViewAll({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
+function useIsNight() {
+  const [night, setNight] = useState(false);
+  useEffect(() => {
+    const h = new Date().getHours();
+    const forced = new URLSearchParams(window.location.search).get("night") === "1";
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNight(forced || h >= 18 || h < 5);
+  }, []);
+  return night;
+}
+
+/** Covers the sun baked into the banner art and draws a moon + stars in its place (image space 396x139). */
+function MoonOverlay() {
+  return (
+    <svg aria-hidden viewBox="0 0 396 139" className="pointer-events-none absolute inset-0 h-full w-full">
+      <defs>
+        <radialGradient id="sunPatch">
+          <stop offset="0" stopColor="rgb(254,235,203)" />
+          <stop offset="0.78" stopColor="rgb(254,235,203)" />
+          <stop offset="1" stopColor="rgb(254,235,203)" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="moonGlow">
+          <stop offset="0" stopColor="#ffe9a8" stopOpacity=".7" />
+          <stop offset="1" stopColor="#ffe9a8" stopOpacity="0" />
+        </radialGradient>
+        <mask id="crescent">
+          <rect width="396" height="139" fill="black" />
+          <circle cx="91" cy="51" r="30" fill="white" />
+          <circle cx="104" cy="44" r="26" fill="black" />
+        </mask>
+      </defs>
+      <circle cx="91" cy="51" r="50" fill="url(#sunPatch)" />
+      <circle cx="91" cy="51" r="46" fill="url(#moonGlow)" />
+      <circle cx="91" cy="51" r="30" fill="#ffc94d" mask="url(#crescent)" />
+      <g fill="#ffb21f">
+        <path d="M140 24l2.2 5.3 5.3 2.2-5.3 2.2-2.2 5.3-2.2-5.3-5.3-2.2 5.3-2.2z" />
+        <path d="M52 20l1.6 3.8 3.8 1.6-3.8 1.6-1.6 3.8-1.6-3.8-3.8-1.6 3.8-1.6z" />
+        <circle cx="132" cy="78" r="2" />
+        <circle cx="60" cy="86" r="1.8" />
+      </g>
+    </svg>
+  );
+}
+
 function Hero() {
+  const night = useIsNight();
   return (
     <section className="hero-card relative overflow-hidden rounded-[24px] border border-line/40 px-5 py-6 shadow-card sm:rounded-[28px] sm:px-9 sm:py-8">
       <div className="relative z-10">
@@ -48,13 +93,16 @@ function Hero() {
           You&apos;re on track. Keep going!
         </p>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/brand/hero-art.png"
-        alt=""
-        aria-hidden
-        className="pointer-events-none -mx-5 -mb-6 mt-4 block w-[calc(100%+2.5rem)] max-w-none sm:absolute sm:bottom-0 sm:right-0 sm:m-0 sm:h-full sm:w-auto sm:max-w-[60%] sm:object-cover sm:object-right sm:[mask-image:linear-gradient(to_right,transparent,#000_22%)]"
-      />
+      <div className="pointer-events-none relative -mx-5 -mb-6 mt-4 sm:absolute sm:bottom-0 sm:right-0 sm:m-0 sm:h-full sm:max-w-[60%] sm:[mask-image:linear-gradient(to_right,transparent,#000_22%)]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/hero-art.png"
+          alt=""
+          aria-hidden
+          className="block w-full max-w-none sm:h-full sm:w-auto sm:object-cover sm:object-right"
+        />
+        {night && <MoonOverlay />}
+      </div>
     </section>
   );
 }

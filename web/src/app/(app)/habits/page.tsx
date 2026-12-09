@@ -211,7 +211,7 @@ function Habits() {
                       {slice.map((_, i) => {
                         const date = addDays(today, -(slice.length - 1 - i));
                         return (
-                          <span key={i} className="text-center text-[15px] font-semibold text-muted">
+                          <span key={i} className="text-center text-[13px] sm:text-[15px] font-semibold text-muted">
                             {"SMTWTFS"[date.getDay()]}
                           </span>
                         );

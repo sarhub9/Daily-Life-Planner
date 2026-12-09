@@ -248,7 +248,7 @@ export default function NotesPage() {
                     {n.kind === "journal" ? <BookHeart size={14} /> : <FileText size={14} />}
                     {n.kind === "journal" ? "Journal" : n.folder}
                   </Badge>
-                  <span className="ml-auto text-[15px] text-muted">{n.updated}</span>
+                  <span className="ml-auto text-[13px] sm:text-[15px] text-muted">{n.updated}</span>
                 </div>
               </button>
             ))}

@@ -106,7 +106,7 @@ function EventBlock({
       draggable
       onDragStart={onDragStart}
       className={cn(
-        "ui-event absolute cursor-grab overflow-hidden rounded-xl border-l-4 px-2 py-1 text-[15px] shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-card active:cursor-grabbing",
+        "ui-event absolute cursor-grab overflow-hidden rounded-xl border-l-4 px-2 py-1 text-[13px] sm:text-[15px] shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-card active:cursor-grabbing",
         s.bg,
         clash && "ring-2 ring-danger/60",
       )}
@@ -126,7 +126,7 @@ function EventBlock({
       ) : (
         <>
           <p className="line-clamp-2 break-words font-bold leading-tight">{e.title}</p>
-          <p className="truncate text-[15px] text-ink-2">
+          <p className="truncate text-[13px] sm:text-[15px] text-ink-2">
             {fmtHour(e.start)} to {fmtHour(e.end)}
           </p>
         </>
@@ -225,7 +225,7 @@ function Calendar() {
       <div className="mb-6 grid gap-5 md:grid-cols-3">
         {nextEvent && (
           <Card className="gradient-amber border-0 p-6">
-            <p className="flex items-center gap-1.5 text-[15px] font-bold uppercase tracking-[0.14em] text-ink/60">
+            <p className="flex items-center gap-1.5 text-[13px] sm:text-[15px] font-bold uppercase tracking-[0.14em] text-ink/60">
               <Timer size={17} /> Next event
             </p>
             <p className="mt-2 text-lg font-extrabold leading-snug">{nextEvent.title}</p>
@@ -301,7 +301,7 @@ function Calendar() {
                     const isToday = d === 0;
                     return (
                       <div key={d} className="py-3 text-center">
-                        <p className="text-[15px] font-bold uppercase tracking-wider text-muted">
+                        <p className="text-[13px] sm:text-[15px] font-bold uppercase tracking-wider text-muted">
                           {fmtDay(date)}
                         </p>
                         <p
@@ -324,7 +324,7 @@ function Calendar() {
                     {HOURS.map((h) => (
                       <div
                         key={h}
-                        className="pr-2 text-right text-[15px] font-semibold text-muted"
+                        className="pr-2 text-right text-[13px] sm:text-[15px] font-semibold text-muted"
                         style={{ height: ROW }}
                       >
                         <span className="relative -top-1.5">{fmtHour(h)}</span>
@@ -377,7 +377,7 @@ function Calendar() {
 
           {view === "month" && (
             <div className="p-3">
-              <div className="grid grid-cols-7 pb-2 text-center text-[15px] font-bold uppercase tracking-wider text-muted">
+              <div className="grid grid-cols-7 pb-2 text-center text-[13px] sm:text-[15px] font-bold uppercase tracking-wider text-muted">
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
                   <div key={d}>{d}</div>
                 ))}
@@ -405,13 +405,13 @@ function Calendar() {
                             key={e.id}
                             draggable
                             onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
-                            className={cn("cursor-grab truncate rounded-md px-1.5 py-0.5 text-[15px] font-semibold", typeStyle[e.type].bg)}
+                            className={cn("cursor-grab truncate rounded-md px-1.5 py-0.5 text-[13px] sm:text-[15px] font-semibold", typeStyle[e.type].bg)}
                           >
                             {e.title}
                           </div>
                         ))}
                         {dayEvents.length > 2 && (
-                          <p className="px-1 text-[15px] font-semibold text-muted">
+                          <p className="px-1 text-[13px] sm:text-[15px] font-semibold text-muted">
                             +{dayEvents.length - 2} more
                           </p>
                         )}
@@ -433,7 +433,7 @@ function Calendar() {
                 return (
                   <div key={d} className="flex gap-5 p-5">
                     <div className="w-16 shrink-0 text-center">
-                      <p className="text-[15px] font-bold uppercase text-muted">{fmtDay(date)}</p>
+                      <p className="text-[13px] sm:text-[15px] font-bold uppercase text-muted">{fmtDay(date)}</p>
                       <p className={cn("mx-auto mt-1 flex size-9 items-center justify-center rounded-full text-base font-extrabold", d === 0 && "gradient-amber")}>
                         {date.getDate()}
                       </p>

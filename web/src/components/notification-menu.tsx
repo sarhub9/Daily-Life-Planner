@@ -79,14 +79,14 @@ export function NotificationMenu({
           <div className="flex items-center justify-between border-b-2 border-line-soft px-4 py-3">
             <div>
               <p className="text-sm font-extrabold">Notifications</p>
-              <p className="text-[14px] text-muted">
+              <p className="text-[12px] sm:text-[14px] text-muted">
                 {unread ? `${unread} unread` : "You're all caught up"}
               </p>
             </div>
             <button
               onClick={onMarkAll}
               disabled={!unread}
-              className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[14px] font-bold text-amber-700 transition hover:bg-amber-100 disabled:opacity-40"
+              className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] sm:text-[14px] font-bold text-amber-700 transition hover:bg-amber-100 disabled:opacity-40"
             >
               <CheckCheck size={13} /> Mark all read
             </button>
@@ -109,13 +109,13 @@ export function NotificationMenu({
                       <Icon size={16} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-bold leading-snug">
+                      <span className="block text-[12px] sm:text-[14px] font-bold leading-snug">
                         {n.title}
                       </span>
                       <span className="block truncate text-xs text-muted">
                         {n.body}
                       </span>
-                      <span className="mt-0.5 block text-[14px] font-semibold text-amber-700">
+                      <span className="mt-0.5 block text-[12px] sm:text-[14px] font-semibold text-amber-700">
                         {n.time}
                       </span>
                     </span>
