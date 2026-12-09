@@ -237,9 +237,9 @@ function MobileTabs({ onMore, onAdd }: { onMore: () => void; onAdd: () => void }
         <button
           onClick={onAdd}
           aria-label="Quick add"
-          className="flex size-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ffb12a,#f68a05)] text-white shadow-[0_8px_16px_-6px_rgba(246,138,5,0.8)] transition active:scale-95"
+          className="-my-3 flex size-16 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ffb12a,#f68a05)] text-white shadow-[0_12px_22px_-8px_rgba(246,138,5,0.8)] ring-[6px] ring-white transition active:scale-95"
         >
-          <Plus size={26} strokeWidth={2.6} />
+          <Plus size={32} strokeWidth={2.6} />
         </button>
       </div>
       {tab("/calendar", "Calendar", CalendarDays)}

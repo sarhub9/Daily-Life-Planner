@@ -113,7 +113,7 @@ export function AuthStage({ children }: { children: ReactNode }) {
   }, []);
 
   const wide = size.w >= 1000;
-  const scale = wide ? Math.min(size.w / W, size.h / H) : Math.min(0.72, Math.max(0.5, size.w / 620));
+  const scale = wide ? Math.min(size.w / W, size.h / H) : Math.min(0.62, Math.max(0.45, size.w / 720));
   const cardW = Math.min(678, Math.round((size.w - 32) / scale));
 
   return (
