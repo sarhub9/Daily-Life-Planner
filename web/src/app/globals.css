@@ -76,7 +76,8 @@
 }
 
 html {
-  background: var(--cream);
+  background: var(--page-bg);
+  overscroll-behavior-y: none;
   /* Everything is rem-based: 80% gives the compact "zoomed out" look at 100% browser zoom */
   font-size: 100%;
 }
@@ -90,6 +91,7 @@ html {
 }
 
 body {
+  min-height: 100dvh;
   background: var(--page-bg);
   color: var(--ink);
   font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif;

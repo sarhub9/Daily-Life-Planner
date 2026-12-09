@@ -278,7 +278,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <div className="min-h-screen lg:pl-60">
+    <div className="min-h-screen max-lg:min-h-dvh lg:pl-60">
       {/* desktop sidebar */}
       <aside className="sidebar-bg fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-line/60 lg:block dark:border-r-0 dark:bg-surface">
         <SidebarContent unread={unread} />
