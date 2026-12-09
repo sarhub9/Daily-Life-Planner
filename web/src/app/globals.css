@@ -1,26 +1,344 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --cream: #fffaf3;
+  --cream-2: #fff4e3;
+  --line: #e6d0aa;
+  --line-soft: #f0e2c8;
+  --amber-100: #fff3de;
+  --amber-200: #fde4b8;
+  --amber-300: #fbd08a;
+  --amber-400: #ffb84d;
+  --amber-500: #ff9f1c;
+  --amber-600: #f08a00;
+  --amber-700: #c26a00;
+  --ink: #1d1a16;
+  --ink-2: #2f2a23;
+  --muted: #8a8174;
+  --success: #1f9d55;
+  --danger: #ef4444;
+  --info: #3b82f6;
+  --violet: #5c3d1e;
+  --surface: #ffffff;
+  --surface-2: #fffaf0;
+  --surface-3: #fdf3dc;
+  --glow-a: rgba(255, 190, 90, 0.35);
+  --glow-b: rgba(255, 220, 160, 0.35);
+  --btn-a: #ffb12a;
+  --btn-b: #f68a05;
+  --btn-text: #ffffff;
+  --soft-a: #fff3de;
+  --soft-b: #fde4b8;
+  --glass: rgba(255, 255, 255, 0.85);
+  --page-bg: #fdf8f1;
 }
+
+@custom-variant dark (html[data-theme="never"] &);
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-cream: var(--cream);
+  --color-cream-2: var(--cream-2);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-amber-100: var(--amber-100);
+  --color-amber-200: var(--amber-200);
+  --color-amber-300: var(--amber-300);
+  --color-amber-400: var(--amber-400);
+  --color-amber-500: var(--amber-500);
+  --color-amber-600: var(--amber-600);
+  --color-amber-700: var(--amber-700);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-violet: var(--violet);
+  --text-xs: 0.95rem;
+  --text-xs--line-height: 1.3rem;
+  --text-sm: 1.0625rem;
+  --text-sm--line-height: 1.6rem;
+  --text-base: 1.15rem;
+  --text-base--line-height: 1.7rem;
+  --text-lg: 1.3rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.65rem;
+  --text-3xl: 2rem;
+  --text-4xl: 2.4rem;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
+  --font-sans: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+  --shadow-card: 0 1px 2px rgba(120, 80, 20, 0.04), 0 8px 28px -14px rgba(180, 110, 20, 0.25);
+  --shadow-pop: 0 18px 50px -18px rgba(60, 50, 30, 0.35);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--cream);
+  /* Everything is rem-based: 80% gives the compact "zoomed out" look at 100% browser zoom */
+  font-size: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--page-bg);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--amber-200) transparent;
+}
+
+::selection {
+  background: var(--amber-300);
+  color: var(--ink);
+}
+
+.gradient-amber {
+  background: linear-gradient(135deg, #ffefd0 0%, #fddca0 100%);
+  color: #14110c;
+}
+
+.gradient-amber-dark {
+  background: linear-gradient(135deg, #ffb12a 0%, #f68a05 100%);
+}
+
+.gradient-red {
+  background: linear-gradient(135deg, #e5484d 0%, #c4161c 45%, #7f0d12 100%);
+}
+
+.gradient-green {
+  background: linear-gradient(135deg, #3fb37a 0%, #2a8a58 45%, #145a36 100%);
+}
+
+.gradient-yellow {
+  background: linear-gradient(90deg, #ffc93c 0%, #ff9f1c 100%);
+}
+
+.gradient-amber-soft {
+  background: linear-gradient(135deg, var(--soft-a) 0%, var(--soft-b) 100%);
+}
+
+/* Hero card: amber in light theme, deep amber-brown in dark theme */
+.hero-card {
+  background: linear-gradient(100deg, #fff1dc 0%, #fde3bd 100%);
+}
+
+
+.eyebrow {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--amber-700);
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-up {
+  animation: fade-up 0.35s ease both;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.pop {
+  animation: pop 0.2s ease both;
+}
+
+/* Open-page animations for signals: bars grow, fills sweep, rings draw */
+@keyframes bar-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes bar-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes ring-draw {
+  from { stroke-dashoffset: var(--c); }
+}
+.bar-grow {
+  transform-origin: bottom;
+  animation: bar-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 80ms + 120ms);
+}
+.bar-fill {
+  transform-origin: left;
+  animation: bar-fill 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 80ms + 150ms);
+}
+.ring-draw {
+  animation: ring-draw 1.8s cubic-bezier(0.22, 0.8, 0.25, 1) both;
+  animation-delay: 250ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up,
+  .pop,
+  .bar-grow,
+  .bar-fill,
+  .ring-draw {
+    animation: none;
+  }
+}
+
+
+/* Joined / cursive accent font, used sparingly for greetings and brand */
+.font-script {
+  font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+
+/* Auth pages sit on the yellow gradient, so they use dark text and light fields */
+.auth-light {
+  --ink: #14110c;
+  --ink-2: #2b261b;
+  --muted: #5c5440;
+  --line: #e6d0aa;
+  --glass: rgba(255, 255, 255, 0.55);
+  --amber-600: #8a5a00;
+  --amber-700: #6b4300;
+  color: #14110c;
+}
+
+/* Autofilled fields keep the site's colours instead of the browser's blue/white */
+.auth-light input:-webkit-autofill,
+.auth-light input:-webkit-autofill:hover,
+.auth-light input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #14110c;
+  caret-color: #14110c;
+  -webkit-box-shadow: 0 0 0 1000px #fff6d6 inset;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+
+
+/* Mobile menu slides in from the left */
+@keyframes slide-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.slide-left {
+  animation: slide-left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .slide-left {
+    animation: none;
+  }
+}
+
+/* Sign-in style forms on phones: real-pixel sizes so they are not shrunk by the 72% root */
+@media (max-width: 639px) {
+  .form-lg input:not([type="checkbox"]) {
+    height: 52px;
+    font-size: 16px;
+    padding-left: 20px;
+    padding-right: 20px;
+    border-radius: 16px;
+  }
+  .form-lg label > span:first-child {
+    font-size: 14px;
+  }
+  .form-lg h1 {
+    font-size: 54px;
+    line-height: 1.05;
+  }
+  .form-lg p {
+    font-size: 15px;
+  }
+  .form-lg a {
+    font-size: 15px;
+  }
+  .form-lg button[type="submit"] {
+    height: 54px;
+    font-size: 17px;
+    border-radius: 16px;
+  }
+}
+
+/* Sidebar: white fading into a soft peach wave at the bottom */
+.sidebar-bg {
+  background:
+    radial-gradient(120% 40% at 0% 100%, #fdd9a0 0%, rgba(253, 217, 160, 0) 70%),
+    linear-gradient(180deg, #ffffff 0%, #fff9f0 60%, #fff1dc 100%);
+}
+.stat-icon {
+  background: linear-gradient(135deg, #fff0c2, #ffd978);
+}
+
+/* Desktop renders at the look of 75% browser zoom while the browser stays at 100% */
+@media (min-width: 1024px) {
+  html {
+    zoom: 0.75;
+  }
+  .min-h-screen {
+    min-height: calc(100vh / 0.75);
+  }
+}
+
+/* Loading / splash screen animations */
+@keyframes splash-pop {
+  0% { transform: scale(0.3) rotate(-12deg); opacity: 0; }
+  55% { transform: scale(1.12) rotate(3deg); opacity: 1; }
+  75% { transform: scale(0.96) rotate(0); }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes splash-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.04); }
+}
+@keyframes splash-ring {
+  0% { transform: scale(0.55); opacity: 0.9; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+@keyframes splash-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes splash-text {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes splash-bar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.splash-logo {
+  animation: splash-pop 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.2) both, splash-float 2.2s ease-in-out 0.9s infinite;
+}
+.splash-ring { animation: splash-ring 1.8s ease-out infinite; }
+.splash-spin { animation: splash-spin 1.2s linear infinite; }
+.splash-text { animation: splash-text 0.6s ease 0.55s both; }
+.splash-bar { animation: splash-bar 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo, .splash-ring, .splash-spin, .splash-text, .splash-bar { animation: none; }
 }

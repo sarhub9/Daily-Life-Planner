@@ -1,0 +1,179 @@
+"use client";
+
+import { ChartNoAxesColumn, Check, Star } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+const W = 1536;
+const H = 1024;
+
+const points = [
+  { icon: Check, text: "Stay organized", fill: false },
+  { icon: ChartNoAxesColumn, text: "Track your progress", fill: false },
+  { icon: Star, text: "Achieve your goals", fill: true },
+];
+
+function AuthLogo({ size }: { size: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/brand/logo-auth.png" alt="" width={size} height={size} className="shrink-0" />;
+}
+
+function Illustration() {
+  return (
+    <svg aria-hidden viewBox="0 -60 640 360" width="660" height="371" className="absolute left-[70px] top-[610px]">
+      <defs>
+        <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffbd3a" />
+          <stop offset="1" stopColor="#f58a07" />
+        </linearGradient>
+        <linearGradient id="leafB" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#7fb856" />
+          <stop offset="1" stopColor="#3d8a3a" />
+        </linearGradient>
+        <linearGradient id="pot" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#fff9ee" />
+          <stop offset="1" stopColor="#f0dcc0" />
+        </linearGradient>
+        <linearGradient id="leafA" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#9bc96b" />
+          <stop offset="1" stopColor="#4f9a3f" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="320" cy="268" rx="300" ry="26" fill="#fde3b0" />
+      <g stroke="#ffb02e" strokeWidth="7" strokeLinecap="round">
+        <path d="M34 120l30 18M70 84l12 30M28 160h32" />
+      </g>
+      <g transform="rotate(-8 130 190)">
+        <path d="M58 250L84 120h170l-14 130Z" fill="#f7a53a" />
+        <rect x="76" y="112" width="180" height="140" rx="14" fill="#fffaf2" />
+        <path d="M76 126a14 14 0 0 1 14-14h152a14 14 0 0 1 14 14v18H76Z" fill="#ffe3a8" />
+        {[0, 1, 2, 3].map((i) => (
+          <rect key={i} x={100 + i * 42} y="92" width="12" height="34" rx="6" fill="#ffd270" stroke="#f5a623" strokeWidth="3" />
+        ))}
+        <g fill="#fbe9cf">
+          {[0, 1, 2].map((r) =>
+            [0, 1, 2].map((c) => <rect key={`${r}${c}`} x={92 + c * 54} y={158 + r * 28} width="42" height="20" rx="6" />),
+          )}
+        </g>
+        <g fill="none" stroke="#ff9f1c" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M202 164l8 8 16-18" />
+          <path d="M104 192l7 7 14-15" />
+        </g>
+      </g>
+      <circle cx="320" cy="170" r="96" fill="url(#ring)" />
+      <circle cx="320" cy="170" r="78" fill="#fff8ec" />
+      <g stroke="#2a2420" strokeWidth="5" strokeLinecap="round">
+        <path d="M320 108v12M320 220v12M258 170h12M370 170h12" />
+        <path d="M320 170l-30-22" strokeWidth="8" />
+        <path d="M320 170l32-26" strokeWidth="6" />
+      </g>
+      <circle cx="320" cy="170" r="8" fill="#2a2420" />
+      {/* plant */}
+      <g>
+        <path d="M514 168C520 110 540 60 580 20C600 70 580 130 514 168Z" fill="url(#leafB)" />
+        <path d="M512 166C470 150 440 110 440 62C490 76 516 118 512 166Z" fill="url(#leafA)" />
+        <path d="M516 166C468 120 462 36 500 -36C540 20 548 110 516 166Z" fill="url(#leafA)" />
+        <path d="M522 166C522 92 566 32 626 14C634 82 590 140 522 166Z" fill="url(#leafB)" />
+        <path d="M526 170C560 122 604 118 630 136C610 172 566 186 526 170Z" fill="url(#leafA)" />
+        <g fill="none" stroke="#d6efb4" strokeWidth="2.5" strokeLinecap="round" opacity=".7">
+          <path d="M514 160C500 100 498 40 500 -20" />
+          <path d="M524 160C550 100 590 50 618 24" />
+          <path d="M512 160C490 130 468 100 452 74" />
+        </g>
+        <path d="M466 164h104l-6 6c-2 40-8 66-16 86h-60c-8-20-14-46-16-86Z" fill="url(#pot)" />
+        <rect x="462" y="158" width="112" height="16" rx="8" fill="#fffaf1" />
+      </g>
+    </svg>
+  );
+}
+
+function Card({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className="w-[678px] rounded-[48px] bg-white px-[48px] pb-[42px] pt-[71px] shadow-[0_30px_80px_-30px_rgba(180,110,20,0.22)]"
+      style={{ minHeight: 843 }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function AuthStage({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    setSize({ w: el.clientWidth, h: el.clientHeight });
+    return () => ro.disconnect();
+  }, []);
+
+  const wide = size.w >= 1000;
+  const scale = wide ? Math.min(size.w / W, size.h / H) : Math.min(1.2, (size.w - 32) / 678);
+
+  return (
+    <div ref={ref} className={`fixed inset-0 bg-[#fef7ec] ${wide ? "overflow-hidden" : "overflow-y-auto overflow-x-hidden"}`}>
+      {size.w > 0 && wide && (
+        <div
+          className="absolute left-1/2 top-1/2"
+          style={{ width: W, height: H, transform: `translate(-50%,-50%) scale(${scale})` }}
+        >
+          {/* background shapes */}
+          <div className="absolute -left-[260px] -top-[260px] size-[430px] rounded-full bg-[#fde8c4]" />
+          <div className="absolute -right-[220px] -top-[180px] size-[420px] rounded-full bg-[#fdeed4]" />
+          <div className="absolute -right-[280px] top-[700px] size-[560px] rounded-full bg-[#fde6bf]/80" />
+          <div className="absolute -bottom-[360px] left-[520px] size-[900px] rounded-full bg-[#fdeed4]" />
+
+          {/* logo */}
+          <div className="absolute left-[124px] top-[97px] flex items-center gap-[22px]">
+            <AuthLogo size={113} />
+            <div className="text-[46px] font-extrabold leading-[43px] tracking-tight">
+              <span className="block text-[#14110c]">Daily Life</span>
+              <span className="block text-[#f58a07]">Planner</span>
+            </div>
+          </div>
+
+          <h2 className="absolute left-[124px] top-[261px] text-[70px] font-extrabold leading-[71px] tracking-tight text-[#14110c]">
+            Plan Smarter.
+            <br />
+            <span className="text-[#f58a07]">Live Better.</span>
+          </h2>
+          <p className="absolute left-[126px] top-[424px] w-[480px] text-[27px] leading-[38px] text-[#55546a]">
+            Organize your tasks, track your goals and make every day count.
+          </p>
+
+          {points.map((p, i) => (
+            <div key={p.text} className="absolute left-[127px] flex items-center" style={{ top: 528 + i * 67.5 }}>
+              <span className="flex size-[66px] items-center justify-center rounded-full bg-[#fdebd0] text-[#f58a07]">
+                <p.icon size={34} strokeWidth={p.fill ? 2 : 3.4} fill={p.fill ? "currentColor" : "none"} />
+              </span>
+              <span className="ml-[31px] text-[25px] text-[#3d3c52]">{p.text}</span>
+            </div>
+          ))}
+
+          <Illustration />
+
+          <div className="absolute left-[772px] top-[95px]">
+            <Card>{children}</Card>
+          </div>
+        </div>
+      )}
+
+      {size.w > 0 && !wide && (
+        <div className="flex min-h-full flex-col items-center py-6">
+          <div className="mb-4 flex items-center gap-3">
+            <AuthLogo size={52} />
+            <span className="text-[24px] font-extrabold leading-tight">
+              Daily Life <span className="text-[#f58a07]">Planner</span>
+            </span>
+          </div>
+          <div style={{ zoom: scale }}>
+            <Card>{children}</Card>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

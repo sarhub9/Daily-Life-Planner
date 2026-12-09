@@ -1,0 +1,183 @@
+"use client";
+
+import { CalendarClock, Plus, Target } from "lucide-react";
+import { useState } from "react";
+import {
+  Badge,
+  Button,
+  Card,
+  Check,
+  Field,
+  Input,
+  Modal,
+  PageHeader,
+  Progress,
+  Ring,
+  Segmented,
+  Select,
+} from "@/components/ui";
+import { goals as seed } from "@/lib/mock";
+import type { Goal } from "@/lib/types";
+
+const catTone: Record<string, "amber" | "green" | "blue" | "violet" | "red" | "black" | "gray"> = {
+  Career: "black",
+  Health: "gray",
+  Learning: "black",
+  Finance: "gray",
+};
+
+export default function GoalsPage() {
+  const [goals, setGoals] = useState<Goal[]>(seed);
+  const [term, setTerm] = useState<"all" | "short" | "long">("all");
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ title: "", category: "Career", term: "short" as Goal["term"], deadline: "" });
+
+  const list = goals.filter((g) => term === "all" || g.term === term);
+  const avg = Math.round(goals.reduce((a, g) => a + g.progress, 0) / goals.length);
+  const achieved = goals.filter((g) => g.progress >= 100).length;
+
+  const toggleMilestone = (gid: string, mid: string) =>
+    setGoals((gs) =>
+      gs.map((g) => {
+        if (g.id !== gid) return g;
+        const milestones = g.milestones.map((m) => (m.id === mid ? { ...m, done: !m.done } : m));
+        const progress = Math.round((milestones.filter((m) => m.done).length / milestones.length) * 100);
+        return { ...g, milestones, progress };
+      }),
+    );
+
+  const add = () => {
+    if (!draft.title.trim()) return;
+    setGoals((gs) => [
+      {
+        id: crypto.randomUUID(),
+        title: draft.title,
+        category: draft.category,
+        term: draft.term,
+        progress: 0,
+        target: "Not set",
+        deadline: draft.deadline || "No deadline",
+        milestones: [{ id: crypto.randomUUID(), title: "First milestone", done: false }],
+      },
+      ...gs,
+    ]);
+    setAdding(false);
+    setDraft({ title: "", category: "Career", term: "short", deadline: "" });
+  };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Goals and milestones"
+        title="Goals"
+        description="Short and long term goals with milestones and visual progress."
+        actions={
+          <>
+            <Segmented
+              value={term}
+              onChange={setTerm}
+              options={[
+                { value: "all", label: "All" },
+                { value: "short", label: "Short term" },
+                { value: "long", label: "Long term" },
+              ]}
+            />
+            <Button onClick={() => setAdding(true)}>
+              <Plus size={20} /> New goal
+            </Button>
+          </>
+        }
+      />
+
+      <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
+        <Card className="col-span-2 flex items-center gap-5 p-5 sm:col-span-1 sm:p-5">
+          <Ring value={avg} size={76} stroke={9}>
+            <span className="text-sm font-extrabold">{avg}%</span>
+          </Ring>
+          <div>
+            <p className="text-sm font-bold">Average progress</p>
+            <p className="text-xs text-muted">Across {goals.length} goals</p>
+          </div>
+        </Card>
+        <Card className="p-5 sm:p-5">
+          <p className="flex items-center gap-2 text-sm font-bold"><Target size={17} className="text-ink-2" /> Active goals</p>
+          <p className="mt-2 text-3xl font-extrabold">{goals.length - achieved}</p>
+        </Card>
+        <Card className="p-5 sm:p-5">
+          <p className="flex items-center gap-2 text-sm font-bold"><CalendarClock size={17} className="text-ink-2" /> Milestones hit</p>
+          <p className="mt-2 text-3xl font-extrabold">
+            {goals.reduce((a, g) => a + g.milestones.filter((m) => m.done).length, 0)}
+            <span className="ml-1 text-sm font-semibold text-muted">
+              / {goals.reduce((a, g) => a + g.milestones.length, 0)}
+            </span>
+          </p>
+        </Card>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2">
+        {list.map((g) => (
+          <Card key={g.id} className="p-7">
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <div className="mb-2 flex gap-2">
+                  <Badge tone={catTone[g.category] ?? "amber"}>{g.category}</Badge>
+                  <Badge tone="gray">{g.term === "short" ? "Short term" : "Long term"}</Badge>
+                </div>
+                <h2 className="text-lg font-extrabold leading-snug">{g.title}</h2>
+                <p className="mt-1 text-xs text-muted">
+                  Target: <b className="text-ink-2">{g.target}</b> · Due {g.deadline}
+                </p>
+              </div>
+              <Ring value={g.progress} size={64} stroke={7}>
+                <span className="text-xs font-extrabold">{g.progress}%</span>
+              </Ring>
+            </div>
+            <Progress value={g.progress} className="mb-4" />
+            <ul className="space-y-2">
+              {g.milestones.map((m) => (
+                <li key={m.id} className="flex items-center gap-2.5 text-sm">
+                  <Check checked={m.done} onChange={() => toggleMilestone(g.id, m.id)} label={m.title} />
+                  <span className={m.done ? "text-muted line-through" : "font-medium"}>{m.title}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ))}
+      </div>
+
+      <Modal
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="New goal"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
+            <Button onClick={add} disabled={!draft.title.trim()}>Create goal</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Field label="Goal">
+            <Input autoFocus value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="What do you want to achieve?" />
+          </Field>
+          <div className="grid grid-cols-3 gap-4">
+            <Field label="Category">
+              <Select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+                {["Career", "Health", "Learning", "Finance"].map((c) => <option key={c}>{c}</option>)}
+              </Select>
+            </Field>
+            <Field label="Term">
+              <Select value={draft.term} onChange={(e) => setDraft({ ...draft, term: e.target.value as Goal["term"] })}>
+                <option value="short">Short term</option>
+                <option value="long">Long term</option>
+              </Select>
+            </Field>
+            <Field label="Deadline">
+              <Input value={draft.deadline} onChange={(e) => setDraft({ ...draft, deadline: e.target.value })} placeholder="Mar 30" />
+            </Field>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}

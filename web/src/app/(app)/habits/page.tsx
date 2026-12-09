@@ -1,0 +1,314 @@
+"use client";
+
+import { Bell, Flame, Moon, Plus, Sun, Trophy, XCircle } from "lucide-react";
+import { useState } from "react";
+import { ClientOnly } from "@/components/client-only";
+import {
+  Badge,
+  Button,
+  Card,
+  Check,
+  cn,
+  Field,
+  Input,
+  Modal,
+  PageHeader,
+  Ring,
+  Segmented,
+  Select,
+  SectionTitle,
+} from "@/components/ui";
+import { addDays, fmtShort } from "@/lib/date";
+import { habits as seed } from "@/lib/mock";
+import type { Habit, HabitIconKey } from "@/lib/types";
+import { HabitIcon, habitIcons } from "@/components/habit-icon";
+
+const routines = {
+  morning: { label: "Morning routine", icon: Sun },
+  evening: { label: "Evening routine", icon: Moon },
+  anytime: { label: "Anytime", icon: Flame },
+} as const;
+
+function HabitRow({ h, onToggle }: { h: Habit; onToggle: () => void }) {
+  return (
+    <div className="flex items-center gap-5 rounded-2xl border border-line bg-[var(--glass)] backdrop-blur-lg p-5">
+      <span className="flex size-10 shrink-0 items-center justify-center text-ink-2">
+        <HabitIcon name={h.icon} size={22} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold">{h.name}</p>
+        <p className="text-xs text-muted">
+          {h.frequency} · {h.target}
+          {h.reminder && (
+            <span className="ml-2 inline-flex items-center gap-1 text-amber-700">
+              <Bell size={14} /> {h.reminder}
+            </span>
+          )}
+        </p>
+      </div>
+      <Badge tone="amber">
+        <Flame size={15} style={{ color: "#eab308" }} /> {h.streak}
+      </Badge>
+      <Check checked={h.doneToday} onChange={onToggle} label={`Mark ${h.name} done`} />
+    </div>
+  );
+}
+
+function Habits() {
+  const [habits, setHabits] = useState<Habit[]>(seed);
+  const [range, setRange] = useState<"week" | "month">("month");
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" as Habit["routine"] });
+
+  const toggle = (id: string) =>
+    setHabits((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
+
+  const days = range === "week" ? 7 : 28;
+  const today = new Date();
+  const rate = (h: Habit) => {
+    const slice = h.history.slice(-days);
+    const hits = slice.reduce((a, b) => a + b, 0);
+    return Math.round((hits / slice.length) * 100);
+  };
+  const overall = Math.round(habits.reduce((a, h) => a + rate(h), 0) / habits.length);
+  const doneToday = habits.filter((h) => h.doneToday).length;
+  const missed = habits.filter((h) => h.history.slice(-3).every((v) => v === 0) && !h.doneToday);
+
+  const add = () => {
+    if (!draft.name.trim()) return;
+    setHabits((hs) => [
+      ...hs,
+      {
+        id: crypto.randomUUID(),
+        name: draft.name,
+        icon: draft.icon,
+        frequency: draft.frequency,
+        routine: draft.routine,
+        streak: 0,
+        best: 0,
+        target: "1x",
+        history: Array(28).fill(0),
+        doneToday: false,
+      },
+    ]);
+    setAdding(false);
+    setDraft({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" });
+  };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Habit and routine tracker"
+        title="Habits"
+        description="Build streaks, keep routines and spot the habits that slipped."
+        actions={
+          <>
+            <Segmented
+              value={range}
+              onChange={setRange}
+              options={[
+                { value: "week", label: "Weekly" },
+                { value: "month", label: "Monthly" },
+              ]}
+            />
+            <Button onClick={() => setAdding(true)}>
+              <Plus size={20} /> New habit
+            </Button>
+          </>
+        }
+      />
+
+      <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
+        <Card className="flex flex-col items-center gap-2 p-5 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
+          <Ring value={Math.round((doneToday / habits.length) * 100)} size={76} stroke={9}>
+            <span className="text-sm font-extrabold">{doneToday}/{habits.length}</span>
+          </Ring>
+          <div>
+            <p className="text-sm font-bold">Done today</p>
+            <p className="text-xs text-muted">Keep the chain going</p>
+          </div>
+        </Card>
+        <Card className="flex flex-col items-center gap-2 p-5 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
+          <Ring value={overall} size={76} stroke={9}>
+            <span className="text-sm font-extrabold">{overall}%</span>
+          </Ring>
+          <div>
+            <p className="text-sm font-bold">Consistency</p>
+            <p className="text-xs text-muted">Last {days} days</p>
+          </div>
+        </Card>
+        <Card className="col-span-2 p-5 sm:col-span-1 sm:p-5">
+          <p className="flex items-center gap-2 text-sm font-bold">
+            <Trophy size={17} className="text-ink-2" /> Longest streak
+          </p>
+          <p className="mt-2 text-3xl font-extrabold">
+            {Math.max(...habits.map((h) => h.best))}
+            <span className="ml-1 text-sm font-semibold text-muted">days</span>
+          </p>
+        </Card>
+      </div>
+
+      {missed.length > 0 && (
+        <div className="mb-6 flex items-center gap-4 rounded-2xl border border-danger/25 bg-danger/8 px-4 py-3 text-sm">
+          <XCircle size={20} className="text-danger" />
+          <span className="font-semibold text-danger">Missed 3 days in a row:</span>
+          <span className="text-ink-2">{missed.map((m) => m.name).join(", ")}</span>
+        </div>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-5">
+        <div className="space-y-6 lg:col-span-2">
+          {(Object.keys(routines) as (keyof typeof routines)[]).map((k) => {
+            const list = habits.filter((h) => h.routine === k);
+            if (!list.length) return null;
+            const R = routines[k];
+            return (
+              <section key={k}>
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-bold">
+                  <R.icon size={20} className="text-ink-2" /> {R.label}
+                </h2>
+                <div className="space-y-2.5">
+                  {list.map((h) => (
+                    <HabitRow key={h.id} h={h} onToggle={() => toggle(h.id)} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        <Card className="p-7 lg:col-span-3">
+          <SectionTitle
+            num="Completion calendar"
+            title={range === "week" ? "Last 7 days" : "Last 28 days"}
+            subtitle={`${overall}% consistency across ${habits.length} habits`}
+          />
+          <div className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-ink-2">
+            <span className="flex items-center gap-1.5"><span className="gradient-yellow size-3.5 rounded-md" /> Done</span>
+            <span className="flex items-center gap-1.5"><span className="size-3.5 rounded-md border border-line bg-[color:var(--ink)]/15" /> Missed</span>
+            <span className="flex items-center gap-1.5"><span className="size-3.5 rounded-md border-2 border-[color:var(--amber-600)] bg-[var(--glass)]" /> Today (pending)</span>
+          </div>
+          <div className="space-y-4">
+            {habits.map((h, hi) => {
+              const slice = h.history.slice(-days);
+              const cols = { gridTemplateColumns: `repeat(${slice.length}, minmax(0, 1fr))` };
+              return (
+                <div
+                  key={h.id}
+                  className="rounded-2xl border border-line bg-[var(--glass)] p-3.5 backdrop-blur-lg"
+                >
+                  <div className="mb-2.5 flex items-center justify-between gap-4">
+                    <span className="flex min-w-0 items-center gap-2.5 text-sm font-bold">
+                      <HabitIcon name={h.icon} size={18} className="text-ink-2" />
+                      <span className="truncate">{h.name}</span>
+                    </span>
+                    <span className="shrink-0 rounded-full border border-line px-2.5 py-0.5 text-xs font-bold text-amber-700">
+                      {rate(h)}%
+                    </span>
+                  </div>
+                  {hi === 0 && (
+                    <div className="mb-1.5 grid gap-1" style={cols} aria-hidden>
+                      {slice.map((_, i) => {
+                        const date = addDays(today, -(slice.length - 1 - i));
+                        return (
+                          <span key={i} className="text-center text-[15px] font-semibold text-muted">
+                            {"SMTWTFS"[date.getDay()]}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="grid gap-1" style={cols}>
+                    {slice.map((v, i) => {
+                      const isLast = i === slice.length - 1;
+                      const val = isLast ? (h.doneToday ? 1 : v && 0) : v;
+                      const date = addDays(today, -(slice.length - 1 - i));
+                      return (
+                        <span
+                          key={i}
+                          title={`${fmtShort(date)} · ${val ? "Done" : isLast ? "Pending" : "Missed"}`}
+                          className={cn(
+                            "aspect-square min-w-0 rounded-md transition hover:scale-125",
+                            val
+                              ? "gradient-yellow"
+                              : isLast
+                                ? "border-2 border-[color:var(--amber-600)] bg-[var(--glass)]"
+                                : "border border-line bg-[color:var(--ink)]/15",
+                            isLast && !!val && "ring-2 ring-inset ring-[color:var(--ink)]/40",
+                          )}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      </div>
+
+      <Modal
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="New habit"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
+            <Button onClick={add} disabled={!draft.name.trim()}>Create habit</Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Field label="Name">
+            <Input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Stretch for 10 minutes" />
+          </Field>
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-ink-2">Icon</span>
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(habitIcons) as HabitIconKey[]).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-label={habitIcons[k].label}
+                  aria-pressed={draft.icon === k}
+                  onClick={() => setDraft({ ...draft, icon: k })}
+                  className={cn(
+                    "flex size-10 items-center justify-center rounded-xl border transition",
+                    draft.icon === k ? "gradient-amber border-transparent" : "border-line bg-[var(--glass)] backdrop-blur-lg text-ink-2 hover:bg-amber-100",
+                  )}
+                >
+                  <HabitIcon name={k} size={18} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Frequency">
+              <Select value={draft.frequency} onChange={(e) => setDraft({ ...draft, frequency: e.target.value })}>
+                <option>Daily</option>
+                <option>Weekdays</option>
+                <option>Weekly</option>
+                <option>Custom</option>
+              </Select>
+            </Field>
+            <Field label="Routine">
+              <Select value={draft.routine} onChange={(e) => setDraft({ ...draft, routine: e.target.value as Habit["routine"] })}>
+                <option value="morning">Morning</option>
+                <option value="evening">Evening</option>
+                <option value="anytime">Anytime</option>
+              </Select>
+            </Field>
+          </div>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+export default function Page() {
+  return (
+    <ClientOnly>
+      <Habits />
+    </ClientOnly>
+  );
+}

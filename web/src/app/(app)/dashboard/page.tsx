@@ -1,0 +1,356 @@
+"use client";
+
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChartNoAxesColumn,
+  CircleCheck,
+  Clock,
+  Dumbbell,
+  Flame,
+  MapPin,
+  Phone,
+  Play,
+  Star,
+  Target,
+  UtensilsCrossed,
+  Video,
+  Zap,
+  ArrowUp,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { ClientOnly } from "@/components/client-only";
+import { cn } from "@/components/ui";
+import { dueLabel, fmtHour, greeting } from "@/lib/date";
+import { currentUser, events, goals, habits, tasks as seedTasks } from "@/lib/mock";
+
+const card = "rounded-[24px] border border-line bg-surface p-4 shadow-card sm:rounded-[28px] sm:p-6";
+
+function ViewAll({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold text-amber-600 sm:text-[14px] transition hover:text-amber-700">
+      {children} <ArrowRight size={16} strokeWidth={2.4} />
+    </Link>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="hero-card relative overflow-hidden rounded-[24px] border border-line/40 px-5 py-6 shadow-card sm:rounded-[28px] sm:px-9 sm:py-8">
+      <div className="relative z-10">
+        <h1 className="text-[24px] font-extrabold leading-tight tracking-tight text-ink min-[400px]:text-[28px] sm:text-[40px]">
+          {greeting()}, {currentUser.first}!
+        </h1>
+        <p className="mt-1 text-[14px] font-medium text-ink min-[400px]:text-[16px] sm:text-[19px]">
+          You&apos;re on track. Keep going!
+        </p>
+      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/hero-art.png"
+        alt=""
+        aria-hidden
+        className="pointer-events-none -mx-5 -mb-6 mt-4 block w-[calc(100%+2.5rem)] max-w-none sm:absolute sm:bottom-0 sm:right-0 sm:m-0 sm:h-full sm:w-auto sm:max-w-[60%] sm:object-cover sm:object-right sm:[mask-image:linear-gradient(to_right,transparent,#000_22%)]"
+      />
+    </section>
+  );
+}
+
+function StatCard({ icon, value, label, bar }: { icon: ReactNode; value: string; label: string; bar?: number }) {
+  return (
+    <div className="flex items-center gap-2.5 rounded-[20px] border border-line bg-surface px-3 py-4 min-[360px]:gap-3 min-[360px]:px-3.5 shadow-card sm:gap-4 sm:rounded-[24px] sm:px-5 sm:py-5">
+      <span className="stat-icon flex size-9 shrink-0 min-[360px]:size-11 sm:size-14 items-center justify-center rounded-full text-amber-500">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[17px] font-extrabold leading-none tracking-tight min-[360px]:text-[19px] sm:text-[26px]">{value}</p>
+        <p className="mt-1.5 text-[13px] text-muted sm:text-[15px]">{label}</p>
+        {bar !== undefined && (
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#f3ece0]">
+            <div className="h-full rounded-full gradient-yellow" style={{ width: `${bar}%` }} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const eventIcon = (title: string): { icon: LucideIcon; cls: string } => {
+  const t = title.toLowerCase();
+  if (/standup|meet|sync/.test(t)) return { icon: Video, cls: "text-[#4b8df8]" };
+  if (/deep work|focus/.test(t)) return { icon: Play, cls: "text-amber-500 fill-amber-500" };
+  if (/lunch|dinner|coffee/.test(t)) return { icon: UtensilsCrossed, cls: "text-ink-2" };
+  if (/call/.test(t)) return { icon: Phone, cls: "text-ink-2" };
+  if (/gym|workout/.test(t)) return { icon: Dumbbell, cls: "text-ink-2" };
+  return { icon: CalendarDays, cls: "text-amber-500" };
+};
+
+const prio = {
+  urgent: { label: "Urgent", cls: "bg-[#ffe3e1] text-[#e5392f]", icon: Zap },
+  high: { label: "High", cls: "bg-[#ffe9c7] text-[#e07a00]", icon: ArrowUp },
+  medium: { label: "Medium", cls: "bg-[#ffecc2] text-[#c47a00]", icon: CalendarDays },
+  low: { label: "Normal", cls: "bg-[#f1eeea] text-ink-2", icon: null },
+} as const;
+
+function Dashboard() {
+  const [tasks, setTasks] = useState(seedTasks);
+  const [habitState, setHabitState] = useState(habits);
+
+  const todayTasks = tasks.filter((t) => t.dueOffset <= 0);
+  const doneCount = todayTasks.filter((t) => t.status === "done").length;
+  const habitsDone = habitState.filter((h) => h.doneToday).length;
+  const topStreak = Math.max(...habitState.map((h) => h.streak));
+  const todays = events.filter((e) => e.dayOffset === 0).sort((a, b) => a.start - b.start);
+  const priority = tasks
+    .filter((t) => t.status !== "done" && t.dueOffset <= 3)
+    .sort((a, b) => a.dueOffset - b.dueOffset)
+    .slice(0, 5);
+  const goal = goals[0];
+  const now = new Date();
+  const nowHour = now.getHours() + now.getMinutes() / 60;
+
+  const toggleTask = (id: string) =>
+    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: t.status === "done" ? "todo" : "done" } : t)));
+  const toggleHabit = (id: string) =>
+    setHabitState((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
+
+  const R = 50;
+  const C = 2 * Math.PI * R;
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      <Hero />
+
+      <section className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 sm:gap-5 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
+        <StatCard
+          icon={<Check size={28} strokeWidth={3.2} />}
+          value={`${doneCount} of ${todayTasks.length}`}
+          label="Tasks done"
+          bar={todayTasks.length ? (doneCount / todayTasks.length) * 100 : 0}
+        />
+        <StatCard icon={<Flame size={28} fill="currentColor" />} value={`${topStreak} days`} label="Best streak" />
+        <StatCard
+          icon={<ChartNoAxesColumn size={28} strokeWidth={3.4} />}
+          value={`${habitsDone} / ${habitState.length}`}
+          label="Habits today"
+        />
+        <StatCard icon={<Star size={28} fill="currentColor" />} value="On track" label="Daily goal" />
+      </section>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-6 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+        {/* schedule */}
+        <section className={card}>
+          <div className="mb-4 flex items-center justify-between gap-2 sm:mb-5">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+              <CalendarDays className="size-7 text-amber-500 sm:size-8" strokeWidth={2.2} />
+              <h2 className="text-[19px] font-bold tracking-tight sm:text-[22px]">Today&apos;s Schedule</h2>
+            </div>
+            <ViewAll href="/calendar">View Calendar</ViewAll>
+          </div>
+          <ol className="relative space-y-2.5 sm:space-y-3">
+            <span aria-hidden className="absolute bottom-6 left-[8px] top-6 w-0.5 bg-[#fcd9a0] sm:left-[10px]" />
+            {todays.map((e) => {
+              const past = e.end <= nowHour;
+              const current = e.start <= nowHour && nowHour < e.end;
+              const soon = !past && !current && e.type === "meeting";
+              const { icon: Icon, cls } = eventIcon(e.title);
+              const statusBadge = (
+                <>
+                    {past && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d9f3df] px-2.5 py-1 text-[12.5px] font-semibold sm:px-3.5 sm:py-1.5 sm:text-[14px] text-[#1b8a46]">
+                        <CircleCheck size={16} fill="#2fb560" className="text-white" /> Done
+                      </span>
+                    )}
+                    {current && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ffdf8f] px-2.5 py-1 text-[12.5px] font-semibold sm:px-3.5 sm:py-1.5 sm:text-[14px] text-[#b36b00]">
+                        <span className="flex size-[18px] items-center justify-center rounded-full bg-amber-500">
+                          <Play size={9} fill="white" className="text-white" />
+                        </span>
+                        Now
+                      </span>
+                    )}
+                    {soon && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ffe0dd] px-2.5 py-1 text-[12.5px] font-semibold sm:px-3.5 sm:py-1.5 sm:text-[14px] text-[#e5392f]">
+                        <Clock size={16} className="rounded-full bg-[#ef4444] p-[3px] text-white" /> Soon
+                      </span>
+                    )}
+                </>
+              );
+              return (
+                <li key={e.id} className="relative flex items-center gap-2.5 sm:gap-4">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "relative z-10 size-[18px] shrink-0 rounded-full border-[3px] sm:size-[22px] border-amber-500 bg-white",
+                      current && "bg-amber-500 ring-4 ring-white",
+                    )}
+                  />
+                  <div
+                    className={cn(
+                      "flex min-h-[64px] min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-3 py-2.5 sm:min-h-[72px] sm:gap-4 sm:px-5 sm:py-3",
+                      current ? "border border-[#fbd593] bg-[#fff1d6]" : "bg-[#f7f4f0]",
+                    )}
+                  >
+                    <Icon className={cn("size-6 shrink-0 sm:size-[30px]", cls)} strokeWidth={2} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[12.5px] text-ink-2 sm:text-[14px]">
+                        {fmtHour(e.start).replace(":00", "")} – {fmtHour(e.end).replace(":00", "")}
+                      </p>
+                      <p className="truncate text-[14.5px] font-semibold leading-snug sm:text-[16px]">{e.title}</p>
+                      <div className="mt-1.5 min-[420px]:hidden">{statusBadge}</div>
+                      {e.location && (
+                        <p className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-muted">
+                          {e.location === "Zoom" ? <Video size={13} fill="currentColor" /> : <MapPin size={14} fill="currentColor" />}
+                          {e.location}
+                        </p>
+                      )}
+                    </div>
+                    <div className="hidden shrink-0 min-[420px]:block">{statusBadge}</div>
+                  </div>
+                </li>
+              );
+            })}
+            {todays.length === 0 && <li className="py-8 text-center text-muted">Nothing scheduled today.</li>}
+          </ol>
+        </section>
+
+        {/* priority tasks */}
+        <section className={card}>
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#ffb12a,#f68a05)] text-white">
+                <Check size={22} strokeWidth={3.2} />
+              </span>
+              <h2 className="text-[19px] font-bold tracking-tight sm:text-[22px]">Priority Tasks</h2>
+            </div>
+            <ViewAll href="/tasks">View All</ViewAll>
+          </div>
+          <ul className="divide-y divide-line">
+            {priority.map((t) => {
+              const p = prio[t.priority];
+              return (
+                <li key={t.id} className="flex items-center gap-3 py-3.5 sm:gap-4 sm:py-4">
+                  <button
+                    role="checkbox"
+                    aria-checked={t.status === "done"}
+                    aria-label={`Complete ${t.title}`}
+                    onClick={() => toggleTask(t.id)}
+                    className="size-8 shrink-0 rounded-full border-2 border-[#e2dcd3] sm:size-9 bg-white transition hover:border-amber-500"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-medium sm:text-[16px]">{t.title}</p>
+                    <p className="truncate text-[13px] text-muted sm:text-[13.5px]">
+                      {t.category} <span className="text-[#ef4444]">•</span>{" "}
+                      <span className={t.dueOffset < 0 ? "text-[#ef4444]" : undefined}>{dueLabel(t.dueOffset)}</span>
+                    </p>
+                  </div>
+                  <span className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold sm:px-4 sm:py-2 sm:text-[14px]", p.cls)}>
+                    {p.icon && <p.icon size={15} fill="currentColor" strokeWidth={2} />}
+                    {p.label}
+                  </span>
+                </li>
+              );
+            })}
+            {priority.length === 0 && <li className="py-8 text-center text-muted">All caught up</li>}
+          </ul>
+        </section>
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        {/* habits */}
+        <section className={card}>
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-3">
+              <Flame className="size-9 text-amber-500 sm:size-10" fill="currentColor" strokeWidth={1.5} />
+              <div>
+                <h2 className="text-[19px] font-bold leading-tight tracking-tight sm:text-[22px]">Habits Today</h2>
+                <p className="text-[14.5px] text-ink-2">
+                  {habitsDone} of {habitState.length} done
+                </p>
+              </div>
+            </div>
+            <ViewAll href="/habits">View All</ViewAll>
+          </div>
+          <div className="mb-5 mt-4 h-2 overflow-hidden rounded-full bg-[#f3ece0]">
+            <div className="h-full rounded-full gradient-yellow" style={{ width: `${(habitsDone / habitState.length) * 100}%` }} />
+          </div>
+          <div className="grid gap-3 min-[440px]:grid-cols-2 sm:gap-4">
+            {habitState.slice(0, 4).map((h) => (
+              <button
+                key={h.id}
+                onClick={() => toggleHabit(h.id)}
+                aria-pressed={h.doneToday}
+                className={cn(
+                  "flex min-w-0 items-center gap-3 rounded-2xl px-4 py-3.5 text-left text-[14.5px] font-medium transition sm:gap-4 sm:px-5 sm:py-4 sm:text-[15px]",
+                  h.doneToday ? "bg-[#fff0d2]" : "bg-[#f7f4f0] hover:bg-[#f1ece5]",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex size-8 shrink-0 items-center justify-center rounded-full",
+                    h.doneToday ? "bg-amber-500 text-white" : "border-2 border-[#d9d3ca] bg-white",
+                  )}
+                >
+                  {h.doneToday && <Check size={18} strokeWidth={3.4} />}
+                </span>
+                <span className="truncate">{h.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* goals */}
+        <section className={card}>
+          <div className="mb-5 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Target className="size-8 text-amber-500 sm:size-[38px]" strokeWidth={2.2} />
+              <h2 className="text-[19px] font-bold tracking-tight sm:text-[22px]">Goals in Progress</h2>
+            </div>
+            <ViewAll href="/goals">View All</ViewAll>
+          </div>
+          <div className="flex items-center gap-4 sm:gap-6">
+            <div className="relative size-[100px] shrink-0 sm:size-[124px]">
+              <svg viewBox="0 0 124 124" className="-rotate-90">
+                <defs>
+                  <linearGradient id="gr" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stopColor="#ffc93c" />
+                    <stop offset="1" stopColor="#f68a05" />
+                  </linearGradient>
+                </defs>
+                <circle cx="62" cy="62" r={R} fill="none" stroke="#fde9c9" strokeWidth="12" />
+                <circle
+                  cx="62"
+                  cy="62"
+                  r={R}
+                  fill="none"
+                  stroke="url(#gr)"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                  strokeDasharray={C}
+                  strokeDashoffset={C - (C * goal.progress) / 100}
+                />
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center text-[22px] font-extrabold sm:text-[28px]">{goal.progress}%</span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[16.5px] font-bold leading-snug sm:text-[19px]">{goal.title}</p>
+              <p className="mt-1 text-[14.5px] text-ink-2">Due {goal.deadline}</p>
+              <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#f3ece0]">
+                <div className="h-full rounded-full gradient-yellow" style={{ width: `${goal.progress}%` }} />
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export default function Page() {
+  return (
+    <ClientOnly>
+      <Dashboard />
+    </ClientOnly>
+  );
+}
