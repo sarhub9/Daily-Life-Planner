@@ -13,10 +13,12 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { TasksSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { invalidateCache, mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
@@ -198,31 +200,19 @@ function TaskCard({
 
 function Tasks() {
   const { dbReady } = useAuth();
-  const [tasks, setTasks] = useState<Task[]>(() => (dbReady ? [] : seed));
+  const [fallbackTasks, setFallbackTasks] = useState<Task[]>(seed);
+  const { data, loading } = useCachedQuery<{ tasks: Task[] }>(
+    "/api/tasks",
+    dbReady,
+    dbReady ? { tasks: [] } : { tasks: fallbackTasks },
+  );
+  const tasks = dbReady ? data.tasks : fallbackTasks;
   const [view, setView] = useState<"list" | "board">("list");
   const [q, setQ] = useState("");
   const [prio, setPrio] = useState<"all" | Priority>("all");
   const [cat, setCat] = useState("all");
   const [editing, setEditing] = useState<Task | null>(null);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
-
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{ tasks: Task[] }>("/api/tasks")
-        .then((res) => {
-          if (active) setTasks(res.tasks);
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
 
   const filtered = useMemo(
     () =>
@@ -242,28 +232,62 @@ function Tasks() {
     const target = tasks.find((t) => t.id === id);
     if (!target) return;
     const nextStatus: TaskStatus = target.status === "done" ? "todo" : "done";
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
-    if (dbReady) {
-      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
+      return;
+    }
+    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
+    }));
+    mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
+    }));
+    try {
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/tasks", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
   const dup = async (t: Task) => {
     if (dbReady) {
       const res = await apiFetch<{ task: Task }>(`/api/tasks/${t.id}/duplicate`, { method: "POST" }).catch(() => null);
       if (res?.task) {
-        setTasks((ts) => [res.task, ...ts]);
+        mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({ tasks: [res.task, ...prev.tasks] }));
+        mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          tasks: [res.task, ...prev.tasks],
+        }));
+        invalidateCache("/api/analytics", "/api/notes");
         return;
       }
+      return;
     }
-    setTasks((ts) => [
+    setFallbackTasks((ts) => [
       { ...t, id: crypto.randomUUID(), title: `${t.title} (copy)`, status: "todo" },
       ...ts,
     ]);
   };
   const del = async (id: string) => {
-    setTasks((ts) => ts.filter((t) => t.id !== id));
-    if (dbReady) {
-      await apiFetch(`/api/tasks/${id}`, { method: "DELETE" }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackTasks((ts) => ts.filter((t) => t.id !== id));
+      return;
+    }
+    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+      tasks: prev.tasks.filter((t) => t.id !== id),
+    }));
+    mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      tasks: prev.tasks.filter((t) => t.id !== id),
+    }));
+    try {
+      await apiFetch(`/api/tasks/${id}`, { method: "DELETE" });
+      invalidateCache("/api/analytics", "/api/notes");
+    } catch {
+      void revalidateKey("/api/tasks", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
   const save = async () => {
@@ -274,18 +298,36 @@ function Tasks() {
           method: "PATCH",
           json: editing,
         }).catch(() => null);
-        if (res?.task) setTasks((ts) => ts.map((t) => (t.id === editing.id ? res.task : t)));
+        if (res?.task) {
+          mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+            tasks: prev.tasks.map((t) => (t.id === editing.id ? res.task : t)),
+          }));
+          mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((t) => (t.id === editing.id ? res.task : t)),
+          }));
+          invalidateCache("/api/analytics", "/api/notes");
+        }
       } else {
         const res = await apiFetch<{ task: Task }>("/api/tasks", {
           method: "POST",
           json: editing,
         }).catch(() => null);
-        if (res?.task) setTasks((ts) => [res.task, ...ts]);
+        if (res?.task) {
+          mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+            tasks: [res.task, ...prev.tasks],
+          }));
+          mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            tasks: [res.task, ...prev.tasks],
+          }));
+          invalidateCache("/api/analytics", "/api/notes");
+        }
       }
       setEditing(null);
       return;
     }
-    setTasks((ts) =>
+    setFallbackTasks((ts) =>
       editing.id
         ? ts.map((t) => (t.id === editing.id ? editing : t))
         : [{ ...editing, id: crypto.randomUUID() }, ...ts],
@@ -293,9 +335,23 @@ function Tasks() {
     setEditing(null);
   };
   const move = async (id: string, status: TaskStatus) => {
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status } : t)));
-    if (dbReady) {
-      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status } }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status } : t)));
+      return;
+    }
+    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status } : t)),
+    }));
+    mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status } : t)),
+    }));
+    try {
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status } });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/tasks", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
 
@@ -377,7 +433,9 @@ function Tasks() {
         </Select>
       </div>
 
-      {view === "list" ? (
+      {loading ? (
+        <TasksSkeleton view={view} />
+      ) : view === "list" ? (
         <div className="space-y-6">
           {columns.map((c) => {
             const items = filtered.filter((t) => t.status === c.id);

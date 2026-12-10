@@ -1,9 +1,10 @@
 "use client";
 
 import { ArrowUpRight, Download, Flame, Target } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { apiFetch } from "@/lib/api-client";
+import { AnalyticsSkeleton } from "@/components/skeletons";
+import { useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
@@ -72,46 +73,47 @@ function scoreSignal(v: number) {
   return { color: "#c4161c", label: "Low" };
 }
 
+interface AnalyticsPayload {
+  weeklyScores: typeof mockWeeklyScores;
+  monthlyTrend: number[];
+  timeDistribution: typeof mockTimeDistribution;
+  habitConsistency: number;
+  goalRate: number;
+  habits: Habit[];
+}
+
+const mockAnalytics: AnalyticsPayload = {
+  weeklyScores: mockWeeklyScores,
+  monthlyTrend: mockMonthlyTrend,
+  timeDistribution: mockTimeDistribution,
+  habitConsistency: Math.round(
+    (mockHabits.reduce((a, h) => a + h.history.reduce((x, y) => x + y, 0), 0) /
+      (mockHabits.length * 28)) *
+      100,
+  ),
+  goalRate: Math.round(mockGoals.reduce((a, g) => a + g.progress, 0) / mockGoals.length),
+  habits: mockHabits,
+};
+
+const emptyAnalytics: AnalyticsPayload = {
+  weeklyScores: [],
+  monthlyTrend: [0, 0],
+  timeDistribution: [],
+  habitConsistency: 0,
+  goalRate: 0,
+  habits: [],
+};
+
 export default function AnalyticsPage() {
   const { dbReady } = useAuth();
   const [range, setRange] = useState<"week" | "month">("week");
-  const [weeklyScores, setWeeklyScores] = useState(() => (dbReady ? [] : mockWeeklyScores));
-  const [monthlyTrend, setMonthlyTrend] = useState(() => (dbReady ? [40, 40] : mockMonthlyTrend));
-  const [timeDistribution, setTimeDistribution] = useState(() => (dbReady ? [] : mockTimeDistribution));
-  const [habits, setHabits] = useState<Habit[]>(() => (dbReady ? [] : mockHabits));
-  const [consistency, setConsistency] = useState(() =>
-    dbReady
-      ? 0
-      : Math.round(
-          (mockHabits.reduce((a, h) => a + h.history.reduce((x, y) => x + y, 0), 0) /
-            (mockHabits.length * 28)) *
-            100,
-        ),
+  const { data, loading } = useCachedQuery<AnalyticsPayload>(
+    "/api/analytics",
+    dbReady,
+    dbReady ? emptyAnalytics : mockAnalytics,
   );
-  const [goalRate, setGoalRate] = useState(() =>
-    dbReady ? 0 : Math.round(mockGoals.reduce((a, g) => a + g.progress, 0) / mockGoals.length),
-  );
-
-  useEffect(() => {
-    if (!dbReady) return;
-    void apiFetch<{
-      weeklyScores: typeof mockWeeklyScores;
-      monthlyTrend: number[];
-      timeDistribution: typeof mockTimeDistribution;
-      habitConsistency: number;
-      goalRate: number;
-      habits: Habit[];
-    }>("/api/analytics")
-      .then((res) => {
-        setWeeklyScores(res.weeklyScores);
-        setMonthlyTrend(res.monthlyTrend);
-        setTimeDistribution(res.timeDistribution);
-        setConsistency(res.habitConsistency);
-        setGoalRate(res.goalRate);
-        setHabits(res.habits);
-      })
-      .catch(() => undefined);
-  }, [dbReady]);
+  const { weeklyScores, monthlyTrend, timeDistribution, habits, habitConsistency: consistency, goalRate } =
+    dbReady ? data : mockAnalytics;
 
   const avg = weeklyScores.length
     ? Math.round(weeklyScores.reduce((a, d) => a + d.score, 0) / weeklyScores.length)
@@ -152,6 +154,10 @@ export default function AnalyticsPage() {
         }
       />
 
+      {loading ? (
+        <AnalyticsSkeleton />
+      ) : (
+      <>
       <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:gap-4 lg:grid-cols-4">
         <Card className="col-span-2 flex items-center gap-5 p-5 sm:p-5 lg:col-span-1">
           <Ring value={avg} size={72} stroke={8}>
@@ -351,6 +357,8 @@ export default function AnalyticsPage() {
           </ul>
         </Card>
       </div>
+      </>
+      )}
     </>
   );
 }

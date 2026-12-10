@@ -9,10 +9,12 @@ import {
   Repeat,
   Timer,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { CalendarSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { invalidateCache, mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
@@ -139,29 +141,17 @@ function EventBlock({
 
 function Calendar() {
   const { dbReady } = useAuth();
-  const [events, setEvents] = useState<CalendarEvent[]>(() => (dbReady ? [] : seed));
+  const [fallbackEvents, setFallbackEvents] = useState<CalendarEvent[]>(seed);
+  const { data, loading } = useCachedQuery<{ events: CalendarEvent[] }>(
+    "/api/events",
+    dbReady,
+    dbReady ? { events: [] } : { events: fallbackEvents },
+  );
+  const events = dbReady ? data.events : fallbackEvents;
   const [view, setView] = useState<View>("week");
   const [cursor, setCursor] = useState(0); // day offset from today
   const [dialog, setDialog] = useState(false);
   const [draft, setDraft] = useState({ title: "", day: 0, start: 9, end: 10, type: "meeting" as CalendarEvent["type"] });
-
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{ events: CalendarEvent[] }>("/api/events")
-        .then((res) => {
-          if (active) setEvents(res.events);
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
 
   const today = startOfDay(new Date());
   const focusDate = addDays(today, cursor);
@@ -186,12 +176,26 @@ function Calendar() {
     const dur = target.end - target.start;
     const start = hour ?? target.start;
     const end = start + dur;
-    setEvents((es) => es.map((e) => (e.id === id ? { ...e, dayOffset, start, end } : e)));
-    if (dbReady) {
+    if (!dbReady) {
+      setFallbackEvents((es) => es.map((e) => (e.id === id ? { ...e, dayOffset, start, end } : e)));
+      return;
+    }
+    mutateCache<{ events: CalendarEvent[] }>("/api/events", (prev) => ({
+      events: prev.events.map((e) => (e.id === id ? { ...e, dayOffset, start, end } : e)),
+    }));
+    mutateCache<{ events: CalendarEvent[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      events: prev.events.map((e) => (e.id === id ? { ...e, dayOffset, start, end } : e)),
+    }));
+    try {
       await apiFetch(`/api/events/${id}`, {
         method: "PATCH",
         json: { dayOffset, start, end },
-      }).catch(() => undefined);
+      });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/events", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
 
@@ -223,13 +227,21 @@ function Calendar() {
         },
       }).catch(() => null);
       if (res?.event) {
-        setEvents((es) => [...es, res.event]);
+        mutateCache<{ events: CalendarEvent[] }>("/api/events", (prev) => ({
+          events: [...prev.events, res.event],
+        }));
+        mutateCache<{ events: CalendarEvent[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          events: [...prev.events, res.event],
+        }));
+        invalidateCache("/api/analytics");
         setDialog(false);
         setDraft({ title: "", day: 0, start: 9, end: 10, type: "meeting" });
         return;
       }
+      return;
     }
-    setEvents((es) => [
+    setFallbackEvents((es) => [
       ...es,
       { id: crypto.randomUUID(), title: draft.title, dayOffset: draft.day, start: draft.start, end: draft.end, type: draft.type },
     ]);
@@ -265,6 +277,10 @@ function Calendar() {
         }
       />
 
+      {loading ? (
+        <CalendarSkeleton />
+      ) : (
+      <>
       <div className="mb-6 grid gap-5 md:grid-cols-3">
         {nextEvent && (
           <Card className="gradient-amber border-0 p-6">
@@ -508,6 +524,8 @@ function Calendar() {
           )}
         </Card>
       </div>
+      </>
+      )}
 
       <Modal
         open={dialog}

@@ -1,20 +1,25 @@
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
 import type { Platform, Role, Session, User } from "@/generated/prisma/client";
 import { ApiError } from "./http";
-import { prisma } from "./prisma";
+import {
+  DEFAULT_TTL_SECONDS,
+  REMEMBER_TTL_SECONDS,
+  SESSION_COOKIE_NAME,
+  signAccessToken,
+  verifyAccessToken,
+  type TokenPayload,
+} from "./jwt";
+import { getPool, prisma } from "./prisma";
 
-export const SESSION_COOKIE_NAME = "dlp_token";
-const DEFAULT_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
-const REMEMBER_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
-
-function getJwtSecret(): Uint8Array {
-  const secret = process.env.JWT_SECRET || "dev-only-insecure-secret-change-in-env";
-  return new TextEncoder().encode(secret);
-}
+export {
+  SESSION_COOKIE_NAME,
+  signAccessToken,
+  verifyAccessToken,
+  type TokenPayload,
+};
 
 export function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
@@ -30,41 +35,6 @@ export async function hashPassword(password: string): Promise<string> {
 
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {
   return bcrypt.compare(password, hash);
-}
-
-export interface TokenPayload {
-  sub: string;
-  sid: string;
-  role: Role;
-  isPrimarySuperAdmin: boolean;
-}
-
-export async function signAccessToken(payload: TokenPayload, ttlSeconds = DEFAULT_TTL_SECONDS): Promise<string> {
-  return new SignJWT({
-    sid: payload.sid,
-    role: payload.role,
-    isPrimarySuperAdmin: payload.isPrimarySuperAdmin,
-  })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(payload.sub)
-    .setIssuedAt()
-    .setExpirationTime(`${ttlSeconds}s`)
-    .sign(getJwtSecret());
-}
-
-export async function verifyAccessToken(token: string): Promise<TokenPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, getJwtSecret());
-    if (!payload.sub || typeof payload.sid !== "string") return null;
-    return {
-      sub: payload.sub,
-      sid: payload.sid,
-      role: (payload.role as Role) || "USER",
-      isPrimarySuperAdmin: Boolean(payload.isPrimarySuperAdmin),
-    };
-  } catch {
-    return null;
-  }
 }
 
 export function detectPlatform(req: Request | NextRequest): Platform {
@@ -178,6 +148,7 @@ export interface AuthContext {
   user: User;
   session: Session;
   token: string;
+  maintenanceMode: boolean;
 }
 
 export async function getAuthContext(req?: Request | NextRequest): Promise<AuthContext | null> {
@@ -187,28 +158,127 @@ export async function getAuthContext(req?: Request | NextRequest): Promise<AuthC
   const payload = await verifyAccessToken(token);
   if (!payload) return null;
 
-  const session = await prisma.session.findUnique({
-    where: { id: payload.sid },
-    include: { user: true },
-  });
+  // Single SQL JOIN round-trip for session + user + global maintenance flag
+  const { rows } = await getPool().query<{
+    sid: string;
+    s_user_id: string;
+    s_token_hash: string;
+    s_device_name: string;
+    s_platform: Platform;
+    s_ip_address: string | null;
+    s_location: string | null;
+    s_user_agent: string | null;
+    s_last_active_at: Date;
+    s_expires_at: Date;
+    s_revoked_at: Date | null;
+    s_created_at: Date;
+    u_id: string;
+    u_name: string;
+    u_email: string;
+    u_password_hash: string;
+    u_role: Role;
+    u_is_primary_super_admin: boolean;
+    u_status: User["status"];
+    u_email_verified_at: Date | null;
+    u_city: string;
+    u_timezone: string;
+    u_last_active_at: Date;
+    u_created_at: Date;
+    u_updated_at: Date;
+    u_deleted_at: Date | null;
+    maintenance_mode: boolean | null;
+  }>(
+    `SELECT
+       s.id AS sid,
+       s."userId" AS s_user_id,
+       s."tokenHash" AS s_token_hash,
+       s."deviceName" AS s_device_name,
+       s.platform AS s_platform,
+       s."ipAddress" AS s_ip_address,
+       s.location AS s_location,
+       s."userAgent" AS s_user_agent,
+       s."lastActiveAt" AS s_last_active_at,
+       s."expiresAt" AS s_expires_at,
+       s."revokedAt" AS s_revoked_at,
+       s."createdAt" AS s_created_at,
+       u.id AS u_id,
+       u.name AS u_name,
+       u.email AS u_email,
+       u."passwordHash" AS u_password_hash,
+       u.role AS u_role,
+       u."isPrimarySuperAdmin" AS u_is_primary_super_admin,
+       u.status AS u_status,
+       u."emailVerifiedAt" AS u_email_verified_at,
+       u.city AS u_city,
+       u.timezone AS u_timezone,
+       u."lastActiveAt" AS u_last_active_at,
+       u."createdAt" AS u_created_at,
+       u."updatedAt" AS u_updated_at,
+       u."deletedAt" AS u_deleted_at,
+       sys."maintenanceMode" AS maintenance_mode
+     FROM "Session" s
+     JOIN "User" u ON u.id = s."userId"
+     LEFT JOIN "SystemSetting" sys ON sys.id = 'global'
+     WHERE s.id = $1
+     LIMIT 1`,
+    [payload.sid],
+  );
 
-  if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+  const row = rows[0];
+  if (!row || row.s_revoked_at || new Date(row.s_expires_at) <= new Date()) {
     return null;
   }
-  if (session.user.deletedAt || session.user.status === "SUSPENDED") {
+  if (row.u_deleted_at || row.u_status === "SUSPENDED") {
     return null;
   }
 
-  // Update activity timestamps quietly without blocking the request on failure
+  const session: Session = {
+    id: row.sid,
+    userId: row.s_user_id,
+    tokenHash: row.s_token_hash,
+    deviceName: row.s_device_name,
+    platform: row.s_platform,
+    ipAddress: row.s_ip_address,
+    location: row.s_location,
+    userAgent: row.s_user_agent,
+    lastActiveAt: new Date(row.s_last_active_at),
+    expiresAt: new Date(row.s_expires_at),
+    revokedAt: row.s_revoked_at ? new Date(row.s_revoked_at) : null,
+    createdAt: new Date(row.s_created_at),
+  };
+
+  const user: User = {
+    id: row.u_id,
+    name: row.u_name,
+    email: row.u_email,
+    passwordHash: row.u_password_hash,
+    role: row.u_role,
+    isPrimarySuperAdmin: row.u_is_primary_super_admin,
+    status: row.u_status,
+    emailVerifiedAt: row.u_email_verified_at ? new Date(row.u_email_verified_at) : null,
+    city: row.u_city,
+    timezone: row.u_timezone,
+    lastActiveAt: new Date(row.u_last_active_at),
+    createdAt: new Date(row.u_created_at),
+    updatedAt: new Date(row.u_updated_at),
+    deletedAt: row.u_deleted_at ? new Date(row.u_deleted_at) : null,
+  };
+
+  // Update activity timestamps quietly at most every 5 minutes without blocking the response.
   const now = new Date();
-  if (now.getTime() - session.lastActiveAt.getTime() > 60_000) {
+  if (now.getTime() - session.lastActiveAt.getTime() > 300_000) {
     void prisma.$transaction([
       prisma.session.update({ where: { id: session.id }, data: { lastActiveAt: now } }),
-      prisma.user.update({ where: { id: session.user.id }, data: { lastActiveAt: now } }),
+      prisma.user.update({ where: { id: user.id }, data: { lastActiveAt: now } }),
     ]).catch(() => undefined);
   }
 
-  return { user: session.user, session, token };
+  return {
+    user,
+    session,
+    token,
+    maintenanceMode: Boolean(row.maintenance_mode),
+  };
 }
 
 export async function requireAuth(req: Request | NextRequest): Promise<AuthContext> {
@@ -219,11 +289,8 @@ export async function requireAuth(req: Request | NextRequest): Promise<AuthConte
   if (ctx.user.status === "PENDING") {
     throw new ApiError("Account is pending approval", 403);
   }
-  if (ctx.user.role !== "SUPER_ADMIN") {
-    const sys = await prisma.systemSetting.findUnique({ where: { id: "global" } });
-    if (sys?.maintenanceMode) {
-      throw new ApiError("System is currently in maintenance mode", 503);
-    }
+  if (ctx.user.role !== "SUPER_ADMIN" && ctx.maintenanceMode) {
+    throw new ApiError("System is currently in maintenance mode", 503);
   }
   return ctx;
 }

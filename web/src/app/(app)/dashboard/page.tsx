@@ -21,11 +21,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { DashboardSkeleton } from "@/components/skeletons";
 import { cn } from "@/components/ui";
 import { apiFetch } from "@/lib/api-client";
+import { getCached, invalidateCache, mutateCache, revalidateKey, setCached, useCachedQuery } from "@/lib/data-cache";
 import { dueLabel, fmtHour, greeting } from "@/lib/date";
 import { events as mockEvents, goals as mockGoals, habits as mockHabits, tasks as seedTasks } from "@/lib/mock";
 import type { CalendarEvent, Goal, Habit, Task } from "@/lib/types";
@@ -144,39 +146,38 @@ const prio = {
   low: { label: "Normal", cls: "bg-[#f1eeea] text-ink-2", icon: null },
 } as const;
 
+interface DashboardPayload {
+  tasks: Task[];
+  events: CalendarEvent[];
+  habits: Habit[];
+  goals: Goal[];
+}
+
+const emptyDashboard: DashboardPayload = { tasks: [], events: [], habits: [], goals: [] };
+const mockDashboard: DashboardPayload = { tasks: seedTasks, events: mockEvents, habits: mockHabits, goals: mockGoals };
+
 function Dashboard() {
   const { user, dbReady } = useAuth();
-  const [tasks, setTasks] = useState<Task[]>(() => (dbReady ? [] : seedTasks));
-  const [habitState, setHabitState] = useState<Habit[]>(() => (dbReady ? [] : mockHabits));
-  const [eventState, setEventState] = useState<CalendarEvent[]>(() => (dbReady ? [] : mockEvents));
-  const [goalState, setGoalState] = useState<Goal[]>(() => (dbReady ? [] : mockGoals));
+  const [fallbackState, setFallbackState] = useState<DashboardPayload>(mockDashboard);
 
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{
-        tasks: Task[];
-        events: CalendarEvent[];
-        habits: Habit[];
-        goals: Goal[];
-      }>("/api/dashboard")
-        .then((d) => {
-          if (!active) return;
-          setTasks(d.tasks);
-          setEventState(d.events);
-          setHabitState(d.habits);
-          setGoalState(d.goals);
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
+  const seedSubCaches = useCallback((d: DashboardPayload) => {
+    if (!getCached("/api/tasks")) setCached("/api/tasks", { tasks: d.tasks }, false);
+    if (!getCached("/api/events")) setCached("/api/events", { events: d.events }, false);
+    if (!getCached("/api/habits")) setCached("/api/habits", { habits: d.habits }, false);
+    if (!getCached("/api/goals")) setCached("/api/goals", { goals: d.goals }, false);
+  }, []);
+
+  const { data, loading } = useCachedQuery<DashboardPayload>(
+    "/api/dashboard",
+    dbReady,
+    dbReady ? emptyDashboard : fallbackState,
+    seedSubCaches,
+  );
+
+  const tasks = dbReady ? data.tasks : fallbackState.tasks;
+  const habitState = dbReady ? data.habits : fallbackState.habits;
+  const eventState = dbReady ? data.events : fallbackState.events;
+  const goalState = dbReady ? data.goals : fallbackState.goals;
 
   const todayTasks = tasks.filter((t) => t.dueOffset <= 0);
   const doneCount = todayTasks.filter((t) => t.status === "done").length;
@@ -195,18 +196,58 @@ function Dashboard() {
     const target = tasks.find((t) => t.id === id);
     if (!target) return;
     const nextStatus = target.status === "done" ? "todo" : "done";
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
-    if (dbReady) {
-      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackState((s) => ({
+        ...s,
+        tasks: s.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
+      }));
+      return;
+    }
+    mutateCache<DashboardPayload>("/api/dashboard", (prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
+    }));
+    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
+    }));
+    try {
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/dashboard", true);
+      void revalidateKey("/api/tasks", true);
     }
   };
   const toggleHabit = async (id: string) => {
-    setHabitState((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
-    if (dbReady) {
-      const res = await apiFetch<{ habit: Habit }>(`/api/habits/${id}/toggle`, { method: "POST" }).catch(() => null);
+    if (!dbReady) {
+      setFallbackState((s) => ({
+        ...s,
+        habits: s.habits.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)),
+      }));
+      return;
+    }
+    mutateCache<DashboardPayload>("/api/dashboard", (prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)),
+    }));
+    mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)),
+    }));
+    try {
+      const res = await apiFetch<{ habit: Habit }>(`/api/habits/${id}/toggle`, { method: "POST" });
       if (res?.habit) {
-        setHabitState((hs) => hs.map((h) => (h.id === id ? res.habit : h)));
+        mutateCache<DashboardPayload>("/api/dashboard", (prev) => ({
+          ...prev,
+          habits: prev.habits.map((h) => (h.id === id ? res.habit : h)),
+        }));
+        mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+          habits: prev.habits.map((h) => (h.id === id ? res.habit : h)),
+        }));
       }
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/dashboard", true);
+      void revalidateKey("/api/habits", true);
     }
   };
 
@@ -217,17 +258,21 @@ function Dashboard() {
     <div className="space-y-4 sm:space-y-6">
       <Hero firstName={user.first} />
 
+      {loading ? (
+        <DashboardSkeleton />
+      ) : (
+      <>
       <section className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 sm:gap-5 lg:grid-cols-[repeat(4,minmax(0,1fr))]">
         <StatCard
           icon={<Check size={28} strokeWidth={3.2} />}
-          value={`${doneCount} of ${todayTasks.length}`}
+          value={loading ? "—" : `${doneCount} of ${todayTasks.length}`}
           label="Due today"
           bar={todayTasks.length ? (doneCount / todayTasks.length) * 100 : 0}
         />
-        <StatCard icon={<Flame size={28} fill="currentColor" />} value={`${topStreak} days`} label="Best streak" />
+        <StatCard icon={<Flame size={28} fill="currentColor" />} value={loading ? "—" : `${topStreak} days`} label="Best streak" />
         <StatCard
           icon={<ChartNoAxesColumn size={28} strokeWidth={3.4} />}
-          value={`${habitsDone} / ${habitState.length}`}
+          value={loading ? "—" : `${habitsDone} / ${habitState.length}`}
           label="Habits today"
         />
         <StatCard icon={<Star size={28} fill="currentColor" />} value="On track" label="Daily goal" />
@@ -442,6 +487,8 @@ function Dashboard() {
           )}
         </section>
       </div>
+      </>
+      )}
     </div>
   );
 }

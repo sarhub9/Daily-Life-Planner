@@ -1,8 +1,10 @@
 "use client";
 
 import { Bell, CalendarPlus, ListPlus, NotebookPen } from "lucide-react";
-import { useState } from "react";
-import { apiFetch, notifyRefresh } from "@/lib/api-client";
+import { useRef, useState } from "react";
+import { apiFetch } from "@/lib/api-client";
+import { invalidateCache, mutateCache } from "@/lib/data-cache";
+import type { AppNotification, CalendarEvent, Note, Task } from "@/lib/types";
 import { useAuth } from "./auth-provider";
 import { Button, cn, Field, Input, Modal, Select } from "./ui";
 
@@ -29,6 +31,7 @@ export function QuickAdd({
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("10:00");
   const [saving, setSaving] = useState(false);
+  const lockRef = useRef(false);
 
   const close = () => {
     setTitle("");
@@ -36,15 +39,16 @@ export function QuickAdd({
   };
 
   const create = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || lockRef.current) return;
     if (!dbReady) {
       close();
       return;
     }
+    lockRef.current = true;
     setSaving(true);
     try {
       if (kind === "task") {
-        await apiFetch("/api/tasks", {
+        const res = await apiFetch<{ task: Task }>("/api/tasks", {
           method: "POST",
           json: {
             title: title.trim(),
@@ -52,9 +56,19 @@ export function QuickAdd({
             ...(dueDate ? { dueDate: new Date(`${dueDate}T17:00:00`).toISOString() } : { dueOffset: 0 }),
           },
         });
+        if (res?.task) {
+          mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+            tasks: [res.task, ...prev.tasks],
+          }));
+          mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            tasks: [res.task, ...prev.tasks],
+          }));
+        }
+        invalidateCache("/api/analytics", "/api/notes");
       } else if (kind === "event") {
         const base = eventDate || new Date().toISOString().slice(0, 10);
-        await apiFetch("/api/events", {
+        const res = await apiFetch<{ event: CalendarEvent }>("/api/events", {
           method: "POST",
           json: {
             title: title.trim(),
@@ -63,8 +77,18 @@ export function QuickAdd({
             type: "meeting",
           },
         });
+        if (res?.event) {
+          mutateCache<{ events: CalendarEvent[] }>("/api/events", (prev) => ({
+            events: [...prev.events, res.event],
+          }));
+          mutateCache<{ events: CalendarEvent[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            events: [...prev.events, res.event],
+          }));
+        }
+        invalidateCache("/api/analytics");
       } else if (kind === "note") {
-        await apiFetch("/api/notes", {
+        const res = await apiFetch<{ note: Note }>("/api/notes", {
           method: "POST",
           json: {
             title: title.trim(),
@@ -72,8 +96,14 @@ export function QuickAdd({
             folder: "Personal",
           },
         });
+        if (res?.note) {
+          mutateCache<{ notes: Note[] }>("/api/notes", (prev) => ({
+            ...prev,
+            notes: [res.note, ...prev.notes],
+          }));
+        }
       } else if (kind === "reminder") {
-        await apiFetch("/api/notifications", {
+        const res = await apiFetch<{ notification: AppNotification }>("/api/notifications", {
           method: "POST",
           json: {
             title: title.trim(),
@@ -82,12 +112,18 @@ export function QuickAdd({
             ...(dueDate ? { scheduledFor: new Date(`${dueDate}T09:00:00`).toISOString() } : {}),
           },
         });
+        if (res?.notification) {
+          mutateCache<{ notifications: AppNotification[] }>("/api/notifications", (prev) => ({
+            ...prev,
+            notifications: [res.notification, ...prev.notifications],
+          }));
+        }
       }
-      notifyRefresh();
       close();
     } catch {
       close();
     } finally {
+      lockRef.current = false;
       setSaving(false);
     }
   };

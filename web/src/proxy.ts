@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE_NAME, verifyAccessToken } from "@/lib/server/auth";
+import { SESSION_COOKIE_NAME, verifyAccessToken } from "@/lib/server/jwt";
 
 const PROTECTED_PREFIXES = [
   "/dashboard",

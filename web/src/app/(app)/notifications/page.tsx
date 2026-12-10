@@ -12,9 +12,11 @@ import {
   Moon,
   Smartphone,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { apiFetch, notifyRefresh } from "@/lib/api-client";
+import { NotificationsSkeleton } from "@/components/skeletons";
+import { apiFetch } from "@/lib/api-client";
+import { mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Button,
   Card,
@@ -31,70 +33,90 @@ import type { AppNotification } from "@/lib/types";
 
 const kindIcon = { reminder: AlarmClock, task: ListChecks, habit: Flame, system: Bell } as const;
 
+interface NotificationsPayload {
+  notifications: AppNotification[];
+  preferences: {
+    push: boolean;
+    email: boolean;
+    local: boolean;
+    tasks: boolean;
+    habits: boolean;
+    events: boolean;
+    digest: boolean;
+    quiet: boolean;
+    quietFrom: string;
+    quietTo: string;
+    defaultSnoozeMinutes: number;
+  };
+}
+
+const defaultPrefs = {
+  push: true,
+  email: true,
+  local: true,
+  tasks: true,
+  habits: true,
+  events: true,
+  digest: false,
+  quiet: true,
+  quietFrom: "22:00",
+  quietTo: "07:00",
+  defaultSnoozeMinutes: 10,
+};
+
 export default function NotificationsPage() {
   const { dbReady } = useAuth();
-  const [items, setItems] = useState<AppNotification[]>(() => (dbReady ? [] : seed));
-  const [prefs, setPrefs] = useState({
-    push: true,
-    email: true,
-    local: true,
-    tasks: true,
-    habits: true,
-    events: true,
-    digest: false,
-    quiet: true,
-  });
-  const [quiet, setQuiet] = useState({ from: "22:00", to: "07:00" });
-  const [snoozeDefault, setSnoozeDefault] = useState("10");
+  const [fallbackItems, setFallbackItems] = useState<AppNotification[]>(seed);
+  const [fallbackPrefs, setFallbackPrefs] = useState(defaultPrefs);
+  const { data, loading } = useCachedQuery<NotificationsPayload>(
+    "/api/notifications",
+    dbReady,
+    dbReady ? { notifications: [], preferences: defaultPrefs } : { notifications: fallbackItems, preferences: fallbackPrefs },
+  );
+  const items = dbReady ? data.notifications : fallbackItems;
+  const prefState = dbReady ? data.preferences : fallbackPrefs;
+  const prefs = {
+    push: prefState.push,
+    email: prefState.email,
+    local: prefState.local,
+    tasks: prefState.tasks,
+    habits: prefState.habits,
+    events: prefState.events,
+    digest: prefState.digest,
+    quiet: prefState.quiet,
+  };
+  const quiet = { from: prefState.quietFrom, to: prefState.quietTo };
+  const snoozeDefault = String(prefState.defaultSnoozeMinutes);
   const [snooze, setSnooze] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{
-        notifications: AppNotification[];
-        preferences: typeof prefs & { quietFrom: string; quietTo: string; defaultSnoozeMinutes: number };
-      }>("/api/notifications")
-        .then((res) => {
-          if (!active) return;
-          setItems(res.notifications);
-          setPrefs({
-            push: res.preferences.push,
-            email: res.preferences.email,
-            local: res.preferences.local,
-            tasks: res.preferences.tasks,
-            habits: res.preferences.habits,
-            events: res.preferences.events,
-            digest: res.preferences.digest,
-            quiet: res.preferences.quiet,
-          });
-          setQuiet({ from: res.preferences.quietFrom, to: res.preferences.quietTo });
-          setSnoozeDefault(String(res.preferences.defaultSnoozeMinutes));
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
-
   const set = (k: keyof typeof prefs) => (v: boolean) => {
-    setPrefs((p) => ({ ...p, [k]: v }));
-    if (dbReady) {
-      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { [k]: v } }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackPrefs((p) => ({ ...p, [k]: v }));
+      return;
     }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      preferences: { ...prev.preferences, [k]: v },
+    }));
+    void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { [k]: v } }).catch(() => {
+      void revalidateKey("/api/notifications", true);
+    });
   };
   const unread = items.filter((i) => i.unread).length;
 
   const markAllRead = async () => {
-    setItems((is) => is.map((i) => ({ ...i, unread: false })));
-    if (dbReady) {
-      await apiFetch("/api/notifications/read-all", { method: "POST" }).catch(() => undefined);
-      notifyRefresh();
+    if (!dbReady) {
+      setFallbackItems((is) => is.map((i) => ({ ...i, unread: false })));
+      return;
+    }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((i) => ({ ...i, unread: false })),
+    }));
+    try {
+      await apiFetch("/api/notifications/read-all", { method: "POST" });
+    } catch {
+      void revalidateKey("/api/notifications", true);
     }
   };
 
@@ -102,10 +124,16 @@ export default function NotificationsPage() {
     setSnooze(id + label);
     const mins = label === "10 min" ? 10 : label === "1 hour" ? 60 : 1440;
     if (dbReady) {
+      mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+        ...prev,
+        notifications: prev.notifications.map((i) => (i.id === id ? { ...i, unread: false } : i)),
+      }));
       await apiFetch(`/api/notifications/${id}`, {
         method: "PATCH",
         json: { snoozeMinutes: mins, unread: false },
-      }).catch(() => undefined);
+      }).catch(() => {
+        void revalidateKey("/api/notifications", true);
+      });
     }
   };
 
@@ -126,6 +154,9 @@ export default function NotificationsPage() {
         }
       />
 
+      {loading ? (
+        <NotificationsSkeleton />
+      ) : (
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <Card className="p-7 lg:col-span-3">
           <SectionTitle title={`Inbox${unread ? ` · ${unread} new` : ""}`} />
@@ -221,10 +252,17 @@ export default function NotificationsPage() {
                   value={quiet.from}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setQuiet({ ...quiet, from: val });
-                    if (dbReady) {
-                      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietFrom: val } }).catch(() => undefined);
+                    if (!dbReady) {
+                      setFallbackPrefs((p) => ({ ...p, quietFrom: val }));
+                      return;
                     }
+                    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+                      ...prev,
+                      preferences: { ...prev.preferences, quietFrom: val },
+                    }));
+                    void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietFrom: val } }).catch(() => {
+                      void revalidateKey("/api/notifications", true);
+                    });
                   }}
                   className="mt-1.5"
                 />
@@ -235,10 +273,17 @@ export default function NotificationsPage() {
                   value={quiet.to}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setQuiet({ ...quiet, to: val });
-                    if (dbReady) {
-                      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietTo: val } }).catch(() => undefined);
+                    if (!dbReady) {
+                      setFallbackPrefs((p) => ({ ...p, quietTo: val }));
+                      return;
                     }
+                    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+                      ...prev,
+                      preferences: { ...prev.preferences, quietTo: val },
+                    }));
+                    void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietTo: val } }).catch(() => {
+                      void revalidateKey("/api/notifications", true);
+                    });
                   }}
                   className="mt-1.5"
                 />
@@ -248,14 +293,21 @@ export default function NotificationsPage() {
               <Select
                 value={snoozeDefault}
                 onChange={(e) => {
-                  const val = e.target.value;
-                  setSnoozeDefault(val);
-                  if (dbReady) {
-                    void apiFetch("/api/notifications/preferences", {
-                      method: "PATCH",
-                      json: { defaultSnoozeMinutes: Number(val) },
-                    }).catch(() => undefined);
+                  const val = Number(e.target.value);
+                  if (!dbReady) {
+                    setFallbackPrefs((p) => ({ ...p, defaultSnoozeMinutes: val }));
+                    return;
                   }
+                  mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+                    ...prev,
+                    preferences: { ...prev.preferences, defaultSnoozeMinutes: val },
+                  }));
+                  void apiFetch("/api/notifications/preferences", {
+                    method: "PATCH",
+                    json: { defaultSnoozeMinutes: val },
+                  }).catch(() => {
+                    void revalidateKey("/api/notifications", true);
+                  });
                 }}
                 className="mt-1.5"
               >
@@ -268,6 +320,7 @@ export default function NotificationsPage() {
           </Card>
         </div>
       </div>
+      )}
     </>
   );
 }

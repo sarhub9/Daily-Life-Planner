@@ -6,7 +6,7 @@ import {
   CalendarDays,
   CalendarRange,
   ChartNoAxesColumn,
-  ChevronDown,
+  ChevronsUpDown,
   Flame,
   House,
   LayoutGrid,
@@ -27,7 +27,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "./auth-provider";
-import { apiFetch, notifyRefresh } from "@/lib/api-client";
+import { apiFetch } from "@/lib/api-client";
+import { mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import { notifications as mockNotifications } from "@/lib/mock";
 import type { AppNotification, CurrentUser } from "@/lib/types";
 import { Avatar, cn } from "./ui";
@@ -132,6 +133,27 @@ function SidebarContent({
   onLogout: () => void;
 }) {
   const pathname = usePathname();
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAccountMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountMenuOpen]);
+
   const is = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
@@ -149,28 +171,71 @@ function SidebarContent({
             <NavItem key={n.href} {...n} active={is(n.href)} onClick={onNavigate} />
           ))}
         </nav>
-        <div className="mx-6 my-5 border-t border-line" />
-        <Link href="/settings" className="mx-3 flex items-center gap-3 rounded-xl px-3 py-2 transition hover:bg-amber-100">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ffc93c,#ff9f1c)] text-lg font-bold text-white ring-4 ring-[#fde3b0]">
-            {user.first[0]}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1 text-[12px] sm:text-[14px] font-bold leading-tight">
-              <span className="truncate">{user.name}</span>
-              <ChevronDown size={14} className="shrink-0" />
-            </span>
-            <span className="block text-xs text-muted">Stay productive!</span>
-          </span>
-        </Link>
         <div className="flex-1" />
-        <div className="space-y-1 px-3 pb-5">
-          <NavItem {...secondary[1]} active={is("/settings")} onClick={onNavigate} />
+        <div className="mx-6 my-3 border-t border-line" />
+        <div ref={accountMenuRef} className="relative px-3 pb-4">
+          {accountMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Account menu"
+              className="pop absolute bottom-full left-3 z-40 mb-2 min-w-[228px] max-w-[280px] overflow-hidden rounded-2xl border border-line bg-surface shadow-pop"
+            >
+              <div className="flex items-center gap-2.5 border-b border-line-soft px-3.5 py-3">
+                <Avatar name={user.name} size={36} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13.5px] font-bold leading-tight text-ink">{user.name}</p>
+                  <p className="truncate text-[11.5px] text-muted">{user.email}</p>
+                </div>
+              </div>
+              <div className="py-1">
+                <Link
+                  href="/settings"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onNavigate?.();
+                  }}
+                  className="flex w-full items-center gap-3 px-3.5 py-2.5 text-[14px] font-medium text-ink-2 transition hover:bg-amber-100"
+                >
+                  <Settings size={17} strokeWidth={1.8} /> Settings
+                </Link>
+              </div>
+              <div className="border-t border-line-soft py-1">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onLogout();
+                  }}
+                  className="flex w-full items-center gap-3 px-3.5 py-2.5 text-[14px] font-medium text-ink-2 transition hover:bg-amber-100"
+                >
+                  <LogOut size={17} strokeWidth={1.8} /> Log out
+                </button>
+              </div>
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={onLogout}
-            className="flex w-full items-center gap-3.5 rounded-xl px-4 py-2.5 text-[13px] sm:text-[15px] font-medium text-ink-2 transition hover:bg-amber-100"
+            aria-expanded={accountMenuOpen}
+            aria-haspopup="menu"
+            onClick={() => setAccountMenuOpen((o) => !o)}
+            className={cn(
+              "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-amber-100",
+              accountMenuOpen && "bg-amber-100",
+            )}
           >
-            <LogOut size={22} strokeWidth={1.8} /> Logout
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ffc93c,#ff9f1c)] text-sm font-bold text-white ring-4 ring-[#fde3b0]">
+              {user.first[0]}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[12px] sm:text-[13.5px] font-bold leading-tight text-ink">
+                {user.name}
+              </span>
+              <span className="block truncate text-[11px] text-muted">Stay productive!</span>
+            </span>
+            <ChevronsUpDown size={15} className="shrink-0 text-muted" />
           </button>
         </div>
       </div>
@@ -266,7 +331,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { user, dbReady, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [quick, setQuick] = useState(false);
-  const [items, setItems] = useState<AppNotification[]>(() => (dbReady ? [] : mockNotifications));
+  const [localFallbackItems, setLocalFallbackItems] = useState<AppNotification[]>(mockNotifications);
+  const { data: notifData } = useCachedQuery<{ notifications: AppNotification[] }>(
+    "/api/notifications",
+    dbReady,
+    dbReady ? { notifications: [] } : { notifications: localFallbackItems },
+  );
+  const items = dbReady ? notifData.notifications : localFallbackItems;
   const [bell, setBell] = useState(false);
   const [bellM, setBellM] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -274,37 +345,35 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const closeBell = useCallback(() => setBell(false), []);
   const closeBellM = useCallback(() => setBellM(false), []);
 
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{ notifications: AppNotification[] }>("/api/notifications")
-        .then((data) => {
-          if (active) setItems(data.notifications);
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
-
   const markAllRead = async () => {
-    setItems((is) => is.map((n) => ({ ...n, unread: false })));
-    if (dbReady) {
-      await apiFetch("/api/notifications/read-all", { method: "POST" }).catch(() => undefined);
-      notifyRefresh();
+    if (!dbReady) {
+      setLocalFallbackItems((is) => is.map((n) => ({ ...n, unread: false })));
+      return;
+    }
+    mutateCache<{ notifications: AppNotification[] }>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => ({ ...n, unread: false })),
+    }));
+    try {
+      await apiFetch("/api/notifications/read-all", { method: "POST" });
+    } catch {
+      void revalidateKey("/api/notifications", true);
     }
   };
 
   const markRead = async (id: string) => {
-    setItems((is) => is.map((n) => (n.id === id ? { ...n, unread: false } : n)));
-    if (dbReady) {
-      await apiFetch(`/api/notifications/${id}`, { method: "PATCH", json: { unread: false } }).catch(() => undefined);
-      notifyRefresh();
+    if (!dbReady) {
+      setLocalFallbackItems((is) => is.map((n) => (n.id === id ? { ...n, unread: false } : n)));
+      return;
+    }
+    mutateCache<{ notifications: AppNotification[] }>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => (n.id === id ? { ...n, unread: false } : n)),
+    }));
+    try {
+      await apiFetch(`/api/notifications/${id}`, { method: "PATCH", json: { unread: false } });
+    } catch {
+      void revalidateKey("/api/notifications", true);
     }
   };
 

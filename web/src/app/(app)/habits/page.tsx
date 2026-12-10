@@ -1,10 +1,12 @@
 "use client";
 
 import { Bell, Flame, Moon, Plus, Sun, Trophy, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { HabitsSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { invalidateCache, mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
@@ -58,36 +60,44 @@ function HabitRow({ h, onToggle }: { h: Habit; onToggle: () => void }) {
 
 function Habits() {
   const { dbReady } = useAuth();
-  const [habits, setHabits] = useState<Habit[]>(() => (dbReady ? [] : seed));
+  const [fallbackHabits, setFallbackHabits] = useState<Habit[]>(seed);
+  const { data, loading } = useCachedQuery<{ habits: Habit[] }>(
+    "/api/habits",
+    dbReady,
+    dbReady ? { habits: [] } : { habits: fallbackHabits },
+  );
+  const habits = dbReady ? data.habits : fallbackHabits;
   const [range, setRange] = useState<"week" | "month">("month");
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" as Habit["routine"] });
 
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{ habits: Habit[] }>("/api/habits")
-        .then((res) => {
-          if (active) setHabits(res.habits);
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
-
   const toggle = async (id: string) => {
-    setHabits((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
-    if (dbReady) {
-      const res = await apiFetch<{ habit: Habit }>(`/api/habits/${id}/toggle`, { method: "POST" }).catch(() => null);
+    if (!dbReady) {
+      setFallbackHabits((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
+      return;
+    }
+    mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)),
+    }));
+    mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)),
+    }));
+    try {
+      const res = await apiFetch<{ habit: Habit }>(`/api/habits/${id}/toggle`, { method: "POST" });
       if (res?.habit) {
-        setHabits((hs) => hs.map((h) => (h.id === id ? res.habit : h)));
+        mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+          habits: prev.habits.map((h) => (h.id === id ? res.habit : h)),
+        }));
+        mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          habits: prev.habits.map((h) => (h.id === id ? res.habit : h)),
+        }));
       }
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/habits", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
 
@@ -124,13 +134,21 @@ function Habits() {
         json: { ...draft, target: "1x" },
       }).catch(() => null);
       if (res?.habit) {
-        setHabits((hs) => [...hs, res.habit]);
+        mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+          habits: [...prev.habits, res.habit],
+        }));
+        mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          habits: [...prev.habits, res.habit],
+        }));
+        invalidateCache("/api/analytics");
         setAdding(false);
         setDraft({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" });
         return;
       }
+      return;
     }
-    setHabits((hs) => [
+    setFallbackHabits((hs) => [
       ...hs,
       {
         id: crypto.randomUUID(),
@@ -172,6 +190,10 @@ function Habits() {
         }
       />
 
+      {loading ? (
+        <HabitsSkeleton />
+      ) : (
+      <>
       <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
         <Card className="flex flex-col items-center gap-2 p-5 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
           <Ring value={habits.length ? Math.round((doneToday / habits.length) * 100) : 0} size={76} stroke={9}>
@@ -304,6 +326,8 @@ function Habits() {
           </div>
         </Card>
       </div>
+      </>
+      )}
 
       <Modal
         open={adding}

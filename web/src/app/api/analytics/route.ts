@@ -1,7 +1,7 @@
 import { requireAuth } from "@/lib/server/auth";
 import { corsOptions, handleApiError, jsonOk } from "@/lib/server/http";
 import { serializeHabit } from "@/lib/server/mappers";
-import { prisma } from "@/lib/server/prisma";
+import { getPool } from "@/lib/server/prisma";
 
 export async function OPTIONS() {
   return corsOptions();
@@ -16,17 +16,62 @@ export async function GET(req: Request) {
     const monOffset = (todayStart.getDay() + 6) % 7;
     weekStart.setDate(weekStart.getDate() - monOffset);
 
-    const [tasks, events, habits, goals] = await Promise.all([
-      prisma.task.findMany({ where: { userId: user.id, deletedAt: null } }),
-      prisma.calendarEvent.findMany({ where: { userId: user.id, deletedAt: null } }),
-      prisma.habit.findMany({
-        where: { userId: user.id, deletedAt: null },
-        include: { logs: true },
-      }),
-      prisma.goal.findMany({ where: { userId: user.id, deletedAt: null } }),
-    ]);
+    // Single PostgreSQL round-trip for analytics calculations
+    const { rows } = await getPool().query<{
+      tasks: Array<{ status: string; completedAt: string | null; dueDate: string | null }>;
+      events: Array<{ type: string; startAt: string; endAt: string }>;
+      habits: Array<Record<string, unknown>>;
+      goals: Array<{ progress: number }>;
+    }>(
+      `SELECT
+        COALESCE((
+          SELECT json_agg(json_build_object('status', t.status, 'completedAt', t."completedAt", 'dueDate', t."dueDate"))
+          FROM "Task" t WHERE t."userId" = $1 AND t."deletedAt" IS NULL
+        ), '[]'::json) AS tasks,
+        COALESCE((
+          SELECT json_agg(json_build_object('type', e.type, 'startAt', e."startAt", 'endAt', e."endAt"))
+          FROM "CalendarEvent" e WHERE e."userId" = $1 AND e."deletedAt" IS NULL
+        ), '[]'::json) AS events,
+        COALESCE((
+          SELECT json_agg(h_row) FROM (
+            SELECT h.*, COALESCE((
+              SELECT json_agg(l) FROM "HabitLog" l WHERE l."habitId" = h.id
+            ), '[]'::json) AS logs
+            FROM "Habit" h WHERE h."userId" = $1 AND h."deletedAt" IS NULL
+          ) h_row
+        ), '[]'::json) AS habits,
+        COALESCE((
+          SELECT json_agg(json_build_object('progress', g.progress))
+          FROM "Goal" g WHERE g."userId" = $1 AND g."deletedAt" IS NULL
+        ), '[]'::json) AS goals`,
+      [user.id],
+    );
 
-    const serializedHabits = habits.map(serializeHabit);
+    const row = rows[0];
+    const tasks = (row?.tasks ?? []).map((t) => ({
+      status: t.status,
+      completedAt: t.completedAt ? new Date(t.completedAt) : null,
+      dueDate: t.dueDate ? new Date(t.dueDate) : null,
+    }));
+    const events = (row?.events ?? []).map((e) => ({
+      type: e.type,
+      startAt: new Date(e.startAt),
+      endAt: new Date(e.endAt),
+    }));
+    const rawHabits = (row?.habits ?? []).map((h) => ({
+      ...(h as unknown as Parameters<typeof serializeHabit>[0]),
+      createdAt: new Date(String(h.createdAt)),
+      updatedAt: new Date(String(h.updatedAt)),
+      deletedAt: null,
+      logs: ((h.logs as Array<Record<string, unknown>>) ?? []).map((l) => ({
+        ...(l as unknown as Parameters<typeof serializeHabit>[0]["logs"][number]),
+        createdAt: new Date(String(l.createdAt)),
+        updatedAt: new Date(String(l.updatedAt)),
+      })),
+    }));
+    const goals = row?.goals ?? [];
+
+    const serializedHabits = rawHabits.map(serializeHabit);
     const habitConsistency = serializedHabits.length
       ? Math.round(
           (serializedHabits.reduce(
@@ -50,8 +95,10 @@ export async function GET(req: Request) {
         (t) => t.status === "DONE" && t.completedAt && t.completedAt >= dStart && t.completedAt < dEnd,
       ).length;
       const dateStr = `${dStart.getFullYear()}-${String(dStart.getMonth() + 1).padStart(2, "0")}-${String(dStart.getDate()).padStart(2, "0")}`;
-      const habitHits = habits.filter((h) => h.logs.some((l) => l.date === dateStr && l.completed)).length;
-      const habitRatio = habits.length ? habitHits / habits.length : 0;
+      const habitHits = rawHabits.filter((h) =>
+        h.logs.some((l) => l.date === dateStr && l.completed),
+      ).length;
+      const habitRatio = rawHabits.length ? habitHits / rawHabits.length : 0;
       const rawScore = Math.min(100, Math.round(completedTasks * 12 + habitRatio * 55 + 20));
       return { day, score: completedTasks === 0 && habitHits === 0 ? 0 : rawScore, tasks: completedTasks };
     });

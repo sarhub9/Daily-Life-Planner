@@ -1,9 +1,11 @@
 "use client";
 
 import { CalendarClock, Plus, Target } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { GoalsSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { invalidateCache, mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
@@ -30,7 +32,13 @@ const catTone: Record<string, "amber" | "green" | "blue" | "violet" | "red" | "b
 
 export default function GoalsPage() {
   const { dbReady } = useAuth();
-  const [goals, setGoals] = useState<Goal[]>(() => (dbReady ? [] : seed));
+  const [fallbackGoals, setFallbackGoals] = useState<Goal[]>(seed);
+  const { data, loading } = useCachedQuery<{ goals: Goal[] }>(
+    "/api/goals",
+    dbReady,
+    dbReady ? { goals: [] } : { goals: fallbackGoals },
+  );
+  const goals = dbReady ? data.goals : fallbackGoals;
   const [term, setTerm] = useState<"all" | "short" | "long">("all");
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({
@@ -42,39 +50,47 @@ export default function GoalsPage() {
     milestonesText: "",
   });
 
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    apiFetch<{ goals: Goal[] }>("/api/goals")
-      .then((res) => {
-        if (active) setGoals(res.goals);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [dbReady]);
-
   const list = goals.filter((g) => term === "all" || g.term === term);
   const avg = goals.length ? Math.round(goals.reduce((a, g) => a + g.progress, 0) / goals.length) : 0;
   const achieved = goals.filter((g) => g.progress >= 100).length;
 
   const toggleMilestone = async (gid: string, mid: string) => {
-    setGoals((gs) =>
-      gs.map((g) => {
+    if (!dbReady) {
+      setFallbackGoals((gs) =>
+        gs.map((g) => {
+          if (g.id !== gid) return g;
+          const milestones = g.milestones.map((m) => (m.id === mid ? { ...m, done: !m.done } : m));
+          const progress = Math.round((milestones.filter((m) => m.done).length / milestones.length) * 100);
+          return { ...g, milestones, progress };
+        }),
+      );
+      return;
+    }
+    mutateCache<{ goals: Goal[] }>("/api/goals", (prev) => ({
+      goals: prev.goals.map((g) => {
         if (g.id !== gid) return g;
         const milestones = g.milestones.map((m) => (m.id === mid ? { ...m, done: !m.done } : m));
         const progress = Math.round((milestones.filter((m) => m.done).length / milestones.length) * 100);
         return { ...g, milestones, progress };
       }),
-    );
-    if (dbReady) {
+    }));
+    try {
       const res = await apiFetch<{ goal: Goal }>(`/api/goals/${gid}/milestones/${mid}/toggle`, {
         method: "POST",
-      }).catch(() => null);
+      });
       if (res?.goal) {
-        setGoals((gs) => gs.map((g) => (g.id === gid ? res.goal : g)));
+        mutateCache<{ goals: Goal[] }>("/api/goals", (prev) => ({
+          goals: prev.goals.map((g) => (g.id === gid ? res.goal : g)),
+        }));
+        mutateCache<{ goals: Goal[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          goals: prev.goals.map((g) => (g.id === gid ? res.goal : g)),
+        }));
       }
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/goals", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
 
@@ -99,13 +115,21 @@ export default function GoalsPage() {
         },
       }).catch(() => null);
       if (res?.goal) {
-        setGoals((gs) => [res.goal, ...gs]);
+        mutateCache<{ goals: Goal[] }>("/api/goals", (prev) => ({
+          goals: [res.goal, ...prev.goals],
+        }));
+        mutateCache<{ goals: Goal[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          goals: [res.goal, ...prev.goals],
+        }));
+        invalidateCache("/api/analytics");
         setAdding(false);
         setDraft({ title: "", category: "Career", term: "short", target: "", deadline: "", milestonesText: "" });
         return;
       }
+      return;
     }
-    setGoals((gs) => [
+    setFallbackGoals((gs) => [
       {
         id: crypto.randomUUID(),
         title: draft.title,
@@ -146,6 +170,10 @@ export default function GoalsPage() {
         }
       />
 
+      {loading ? (
+        <GoalsSkeleton />
+      ) : (
+      <>
       <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
         <Card className="col-span-2 flex items-center gap-5 p-5 sm:col-span-1 sm:p-5">
           <Ring value={avg} size={76} stroke={9}>
@@ -201,6 +229,8 @@ export default function GoalsPage() {
           </Card>
         ))}
       </div>
+      </>
+      )}
 
       <Modal
         open={adding}

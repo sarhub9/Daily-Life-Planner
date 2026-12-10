@@ -10,9 +10,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { SessionsSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { clearDataCache, invalidateCache, mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Avatar,
   Badge,
@@ -27,10 +29,19 @@ import {
   Select,
 } from "@/components/ui";
 
-const fallbackSessions = [
-  { id: "s1", device: "Chrome on Windows", place: "Lahore, PK", last: "Active now", icon: Laptop, current: true },
-  { id: "s2", device: "Tanzeel's iPhone 15", place: "Lahore, PK", last: "2 hours ago", icon: Smartphone, current: false },
-  { id: "s3", device: "Pixel 8 (Android)", place: "Karachi, PK", last: "Yesterday", icon: Tablet, current: false },
+interface SessionItem {
+  id: string;
+  device: string;
+  platform: string;
+  place: string;
+  last: string;
+  current: boolean;
+}
+
+const fallbackSessions: SessionItem[] = [
+  { id: "s1", device: "Chrome on Windows", platform: "web", place: "Lahore, PK", last: "Active now", current: true },
+  { id: "s2", device: "Tanzeel's iPhone 15", platform: "ios", place: "Lahore, PK", last: "2 hours ago", current: false },
+  { id: "s3", device: "Pixel 8 (Android)", platform: "android", place: "Karachi, PK", last: "Yesterday", current: false },
 ];
 
 export default function SettingsPage() {
@@ -48,29 +59,18 @@ export default function SettingsPage() {
   const timezone = form.timezone ?? (user.timezone || "Asia/Karachi");
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirm: "" });
   const [pwMsg, setPwMsg] = useState<string | null>(null);
-  const [list, setList] = useState(() => (dbReady ? [] : fallbackSessions));
+  const [fallbackList, setFallbackList] = useState<SessionItem[]>(fallbackSessions);
+  const { data: sessionData, loading: sessionsLoading } = useCachedQuery<{ sessions: SessionItem[] }>(
+    "/api/users/me/sessions",
+    dbReady,
+    { sessions: dbReady ? [] : fallbackList },
+  );
+  const list = (dbReady ? sessionData.sessions : fallbackList).map((s) => ({
+    ...s,
+    icon: s.platform === "ios" ? Smartphone : s.platform === "android" ? Tablet : Laptop,
+  }));
   const [confirm, setConfirm] = useState(false);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    if (!dbReady) return;
-    void apiFetch<{
-      sessions: Array<{ id: string; device: string; platform: string; place: string; last: string; current: boolean }>;
-    }>("/api/users/me/sessions")
-      .then((res) => {
-        setList(
-          res.sessions.map((s) => ({
-            id: s.id,
-            device: s.device,
-            place: s.place,
-            last: s.last,
-            current: s.current,
-            icon: s.platform === "ios" ? Smartphone : s.platform === "android" ? Tablet : Laptop,
-          })),
-        );
-      })
-      .catch(() => undefined);
-  }, [dbReady]);
 
   const saveProfile = async () => {
     if (dbReady) {
@@ -79,6 +79,7 @@ export default function SettingsPage() {
         json: { name, email, city, timezone },
       }).catch(() => undefined);
       await refreshUser();
+      invalidateCache("/api/admin/overview");
     }
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -118,15 +119,24 @@ export default function SettingsPage() {
   };
 
   const revokeSession = async (id: string) => {
-    setList((l) => l.filter((x) => x.id !== id));
-    if (dbReady) {
-      await apiFetch(`/api/users/me/sessions/${id}`, { method: "DELETE" }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackList((l) => l.filter((x) => x.id !== id));
+      return;
+    }
+    mutateCache<{ sessions: SessionItem[] }>("/api/users/me/sessions", (prev) => ({
+      sessions: prev.sessions.filter((x) => x.id !== id),
+    }));
+    try {
+      await apiFetch(`/api/users/me/sessions/${id}`, { method: "DELETE" });
+    } catch {
+      void revalidateKey("/api/users/me/sessions", true);
     }
   };
 
   const deleteAccount = async () => {
     if (dbReady) {
       await apiFetch("/api/users/me", { method: "DELETE" }).catch(() => undefined);
+      clearDataCache();
       router.push("/login");
     }
     setConfirm(false);
@@ -196,6 +206,9 @@ export default function SettingsPage() {
         <div className="space-y-6 lg:col-span-2">
           <Card className="p-7">
             <SectionTitle num="Devices" title="Sessions" />
+            {sessionsLoading ? (
+              <SessionsSkeleton />
+            ) : (
             <ul className="space-y-4">
               {list.map((s, si) => (
                 <li key={s.id} className="flex items-center gap-4">
@@ -214,6 +227,7 @@ export default function SettingsPage() {
                 </li>
               ))}
             </ul>
+            )}
           </Card>
 
           <Card className="p-7">

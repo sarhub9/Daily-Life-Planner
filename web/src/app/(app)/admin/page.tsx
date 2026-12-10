@@ -14,8 +14,10 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { AdminSkeleton } from "@/components/skeletons";
+import { mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Avatar,
   Badge,
@@ -82,76 +84,80 @@ const permissionRows = [
 type PermKey = (typeof permissionRows)[number]["key"];
 type Matrix = { USER: Record<PermKey, boolean> };
 
+interface AdminOverviewPayload {
+  canAssignRoles: boolean;
+  stats: {
+    totalUsers: number;
+    activeToday: number;
+    tasksCreated: number;
+    signupsThisWeek: number;
+  };
+  dailyActive: typeof fallbackDailyActive;
+  platforms: Array<{ label: string; value: number }>;
+  users: AdminUser[];
+  settings: { registration: boolean; twoFactor: boolean; maintenance: boolean };
+  permissions: Matrix;
+  auditLogs: AuditLog[];
+}
+
+const emptyOverview: AdminOverviewPayload = {
+  canAssignRoles: false,
+  stats: { totalUsers: 0, activeToday: 0, tasksCreated: 0, signupsThisWeek: 0 },
+  dailyActive: [],
+  platforms: [
+    { label: "Web", value: 0 },
+    { label: "Android", value: 0 },
+    { label: "iOS", value: 0 },
+  ],
+  users: [],
+  settings: { registration: true, twoFactor: false, maintenance: false },
+  permissions: { USER: { manageUsers: false, viewAnalytics: false, editSettings: false, viewAudit: false, exportData: false } },
+  auditLogs: [],
+};
+
+const mockOverview: AdminOverviewPayload = {
+  canAssignRoles: true,
+  stats: { totalUsers: adminUsers.length, activeToday: 5, tasksCreated: 52, signupsThisWeek: 2 },
+  dailyActive: fallbackDailyActive,
+  platforms: [
+    { label: "Web", value: 46 },
+    { label: "Android", value: 34 },
+    { label: "iOS", value: 20 },
+  ],
+  users: adminUsers,
+  settings: { registration: true, twoFactor: false, maintenance: false },
+  permissions: { USER: { manageUsers: false, viewAnalytics: false, editSettings: false, viewAudit: false, exportData: false } },
+  auditLogs,
+};
+
 export default function AdminPage() {
   const { user, dbReady } = useAuth();
-  const [users, setUsers] = useState<AdminUser[]>(() => (dbReady ? [] : adminUsers));
-  const [canAssignRoles, setCanAssignRoles] = useState(user.isPrimarySuperAdmin);
-  const [dailyActive, setDailyActive] = useState(() => (dbReady ? [] : fallbackDailyActive));
-  const [platformSplit, setPlatformSplit] = useState(() =>
-    dbReady
-      ? [
-          { label: "Web", value: 0, icon: Globe },
-          { label: "Android", value: 0, icon: Smartphone },
-          { label: "iOS", value: 0, icon: Smartphone },
-        ]
-      : [
-          { label: "Web", value: 46, icon: Globe },
-          { label: "Android", value: 34, icon: Smartphone },
-          { label: "iOS", value: 20, icon: Smartphone },
-        ],
+  const [fallbackState, setFallbackState] = useState<AdminOverviewPayload>(mockOverview);
+  const { data, loading } = useCachedQuery<AdminOverviewPayload>(
+    "/api/admin/overview",
+    dbReady && user.role === "Super Admin",
+    dbReady ? { ...emptyOverview, canAssignRoles: user.isPrimarySuperAdmin } : fallbackState,
   );
-  const [overviewStats, setOverviewStats] = useState(() =>
-    dbReady
-      ? { totalUsers: 0, activeToday: 0, tasksCreated: 0, signupsThisWeek: 0 }
-      : { totalUsers: adminUsers.length, activeToday: 5, tasksCreated: 52, signupsThisWeek: 2 },
-  );
+  const current = dbReady ? data : fallbackState;
+  const users = current.users;
+  const canAssignRoles = dbReady ? current.canAssignRoles : user.isPrimarySuperAdmin;
+  const dailyActive = current.dailyActive;
+  const platformSplit = current.platforms.map((p) => ({
+    ...p,
+    icon: p.label === "Web" ? Globe : Smartphone,
+  }));
+  const overviewStats = current.stats;
+  const sys = current.settings;
+  const perms = current.permissions?.USER ? current.permissions : emptyOverview.permissions;
+  const log = current.auditLogs;
+
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | AdminUser["status"]>("all");
   const [adding, setAdding] = useState(false);
   const [toDelete, setToDelete] = useState<AdminUser | null>(null);
   const [draft, setDraft] = useState({ name: "", email: "", role: "User" as AdminUser["role"] });
-  const [sys, setSys] = useState({ registration: true, twoFactor: false, maintenance: false });
-  const [perms, setPerms] = useState<Matrix>({
-    USER: { manageUsers: false, viewAnalytics: false, editSettings: false, viewAudit: false, exportData: false },
-  });
   const [range, setRange] = useState<"dau" | "signups">("dau");
-  const [log, setLog] = useState<AuditLog[]>(() => (dbReady ? [] : auditLogs));
   const [actionError, setActionError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!dbReady || user.role !== "Super Admin") return;
-    let active = true;
-    apiFetch<{
-      canAssignRoles: boolean;
-      stats: typeof overviewStats;
-      dailyActive: typeof fallbackDailyActive;
-      platforms: Array<{ label: string; value: number }>;
-      users: AdminUser[];
-      settings: typeof sys;
-      permissions: Matrix;
-      auditLogs: AuditLog[];
-    }>("/api/admin/overview")
-      .then((res) => {
-        if (!active) return;
-        setCanAssignRoles(res.canAssignRoles);
-        setOverviewStats(res.stats);
-        setDailyActive(res.dailyActive);
-        setPlatformSplit(
-          res.platforms.map((p) => ({
-            ...p,
-            icon: p.label === "Web" ? Globe : Smartphone,
-          })),
-        );
-        setUsers(res.users);
-        setSys(res.settings);
-        if (res.permissions?.USER) setPerms(res.permissions);
-        setLog(res.auditLogs);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [dbReady, user.role]);
 
   const filtered = useMemo(
     () =>
@@ -165,8 +171,17 @@ export default function AdminPage() {
 
   const count = (s: AdminUser["status"]) => users.filter((u) => u.status === s).length;
 
-  const record = (action: string, target: string) =>
-    setLog((l) => [{ id: crypto.randomUUID(), actor: user.name, action, target, time: "Just now" }, ...l].slice(0, 20));
+  const record = (action: string, target: string) => {
+    const entry = { id: crypto.randomUUID(), actor: user.name, action, target, time: "Just now" };
+    if (!dbReady) {
+      setFallbackState((s) => ({ ...s, auditLogs: [entry, ...s.auditLogs].slice(0, 20) }));
+      return;
+    }
+    mutateCache<AdminOverviewPayload>("/api/admin/overview", (prev) => ({
+      ...prev,
+      auditLogs: [entry, ...prev.auditLogs].slice(0, 20),
+    }));
+  };
 
   const patch = async (u: AdminUser, p: Partial<AdminUser>, action: string) => {
     setActionError(null);
@@ -179,14 +194,21 @@ export default function AdminPage() {
             ...(p.status !== undefined ? { status: p.status } : {}),
           },
         });
-        setUsers((us) => us.map((x) => (x.id === u.id ? res.user : x)));
+        mutateCache<AdminOverviewPayload>("/api/admin/overview", (prev) => ({
+          ...prev,
+          users: prev.users.map((x) => (x.id === u.id ? res.user : x)),
+        }));
         record(action, u.email);
       } catch (err) {
         setActionError(err instanceof Error ? err.message : "Action failed");
+        void revalidateKey("/api/admin/overview", true);
       }
       return;
     }
-    setUsers((us) => us.map((x) => (x.id === u.id ? { ...x, ...p } : x)));
+    setFallbackState((s) => ({
+      ...s,
+      users: s.users.map((x) => (x.id === u.id ? { ...x, ...p } : x)),
+    }));
     record(action, u.email);
   };
 
@@ -199,7 +221,11 @@ export default function AdminPage() {
           method: "POST",
           json: draft,
         });
-        setUsers((us) => [res.user, ...us]);
+        mutateCache<AdminOverviewPayload>("/api/admin/overview", (prev) => ({
+          ...prev,
+          users: [res.user, ...prev.users],
+          stats: { ...prev.stats, totalUsers: prev.stats.totalUsers + 1 },
+        }));
         record("Created account", draft.email);
         setAdding(false);
         setDraft({ name: "", email: "", role: "User" });
@@ -208,10 +234,13 @@ export default function AdminPage() {
       }
       return;
     }
-    setUsers((us) => [
-      { id: crypto.randomUUID(), ...draft, status: "pending", joined: "Today", lastActive: "Never", devices: 0 },
-      ...us,
-    ]);
+    setFallbackState((s) => ({
+      ...s,
+      users: [
+        { id: crypto.randomUUID(), ...draft, status: "pending", joined: "Today", lastActive: "Never", devices: 0 },
+        ...s.users,
+      ],
+    }));
     record("Created account", draft.email);
     setAdding(false);
     setDraft({ name: "", email: "", role: "User" });
@@ -223,13 +252,19 @@ export default function AdminPage() {
     if (dbReady) {
       try {
         await apiFetch(`/api/admin/users/${toDelete.id}`, { method: "DELETE" });
+        mutateCache<AdminOverviewPayload>("/api/admin/overview", (prev) => ({
+          ...prev,
+          users: prev.users.filter((x) => x.id !== toDelete.id),
+          stats: { ...prev.stats, totalUsers: Math.max(0, prev.stats.totalUsers - 1) },
+        }));
       } catch (err) {
         setActionError(err instanceof Error ? err.message : "Failed to delete account");
         setToDelete(null);
         return;
       }
+    } else {
+      setFallbackState((s) => ({ ...s, users: s.users.filter((x) => x.id !== toDelete.id) }));
     }
-    setUsers((us) => us.filter((x) => x.id !== toDelete.id));
     record("Deleted account", toDelete.email);
     setToDelete(null);
   };
@@ -237,10 +272,10 @@ export default function AdminPage() {
   const maxVal = Math.max(1, ...dailyActive.map((d) => d[range]));
 
   const stats = [
-    { l: "Total users", v: overviewStats.totalUsers.toLocaleString(), d: `+${overviewStats.signupsThisWeek} this week`, i: Users },
-    { l: "Active today", v: overviewStats.activeToday.toLocaleString(), d: `${overviewStats.totalUsers ? Math.round((overviewStats.activeToday / overviewStats.totalUsers) * 100) : 0}% of users`, i: Activity },
-    { l: "Tasks created", v: overviewStats.tasksCreated.toLocaleString(), d: "Across platform", i: CheckCircle2 },
-    { l: "Suspended", v: String(count("suspended")), d: `${count("pending")} pending approval`, i: Ban },
+    { l: "Total users", v: loading ? "—" : overviewStats.totalUsers.toLocaleString(), d: loading ? "Loading..." : `+${overviewStats.signupsThisWeek} this week`, i: Users },
+    { l: "Active today", v: loading ? "—" : overviewStats.activeToday.toLocaleString(), d: loading ? "Loading..." : `${overviewStats.totalUsers ? Math.round((overviewStats.activeToday / overviewStats.totalUsers) * 100) : 0}% of users`, i: Activity },
+    { l: "Tasks created", v: loading ? "—" : overviewStats.tasksCreated.toLocaleString(), d: "Across platform", i: CheckCircle2 },
+    { l: "Suspended", v: loading ? "—" : String(count("suspended")), d: loading ? "Loading..." : `${count("pending")} pending approval`, i: Ban },
   ];
 
   if (user.role !== "Super Admin") {
@@ -277,6 +312,10 @@ export default function AdminPage() {
       )}
 
       {/* stats */}
+      {loading ? (
+        <AdminSkeleton />
+      ) : (
+      <>
       <div className="mb-6 grid grid-cols-2 gap-5 lg:grid-cols-4">
         {stats.map((s, si) => (
           <Card key={s.l} className="p-6">
@@ -506,15 +545,23 @@ export default function AdminPage() {
                           checked={perms.USER[r.key]}
                           onChange={(v) => {
                             const nextPerms: Matrix = { USER: { ...perms.USER, [r.key]: v } };
-                            setPerms(nextPerms);
                             const action = `${v ? "Granted" : "Revoked"} “${r.label}”`;
-                            record(action, "Role: User");
-                            if (dbReady) {
-                              void apiFetch("/api/admin/settings", {
-                                method: "PATCH",
-                                json: { permissions: nextPerms, auditAction: action, auditTarget: "Role: User" },
-                              }).catch(() => undefined);
+                            if (!dbReady) {
+                              setFallbackState((s) => ({ ...s, permissions: nextPerms }));
+                              record(action, "Role: User");
+                              return;
                             }
+                            mutateCache<AdminOverviewPayload>("/api/admin/overview", (prev) => ({
+                              ...prev,
+                              permissions: nextPerms,
+                            }));
+                            record(action, "Role: User");
+                            void apiFetch("/api/admin/settings", {
+                              method: "PATCH",
+                              json: { permissions: nextPerms, auditAction: action, auditTarget: "Role: User" },
+                            }).catch(() => {
+                              void revalidateKey("/api/admin/overview", true);
+                            });
                           }}
                         />
                       </div>
@@ -544,15 +591,26 @@ export default function AdminPage() {
                     label={s.l}
                     checked={sys[s.k as keyof typeof sys]}
                     onChange={(v) => {
-                      setSys((p) => ({ ...p, [s.k]: v }));
                       const action = `${v ? "Enabled" : "Disabled"} ${s.l}`;
-                      record(action, "System settings");
-                      if (dbReady) {
-                        void apiFetch("/api/admin/settings", {
-                          method: "PATCH",
-                          json: { [s.k]: v, auditAction: action, auditTarget: "System settings" },
-                        }).catch(() => undefined);
+                      if (!dbReady) {
+                        setFallbackState((st) => ({
+                          ...st,
+                          settings: { ...st.settings, [s.k]: v },
+                        }));
+                        record(action, "System settings");
+                        return;
                       }
+                      mutateCache<AdminOverviewPayload>("/api/admin/overview", (prev) => ({
+                        ...prev,
+                        settings: { ...prev.settings, [s.k]: v },
+                      }));
+                      record(action, "System settings");
+                      void apiFetch("/api/admin/settings", {
+                        method: "PATCH",
+                        json: { [s.k]: v, auditAction: action, auditTarget: "System settings" },
+                      }).catch(() => {
+                        void revalidateKey("/api/admin/overview", true);
+                      });
                     }}
                   />
                 </li>
@@ -578,6 +636,8 @@ export default function AdminPage() {
           ))}
         </ol>
       </Card>
+      </>
+      )}
 
       {/* create */}
       <Modal

@@ -15,9 +15,11 @@ import {
   Search,
   Underline,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { NotesSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
@@ -29,7 +31,7 @@ import {
   Select,
 } from "@/components/ui";
 import { noteFolders, notes as seed, tasks as seedTasks } from "@/lib/mock";
-import type { Note, Task } from "@/lib/types";
+import type { Note } from "@/lib/types";
 
 const moods = ["😞", "😕", "😐", "🙂", "😄"];
 
@@ -66,10 +68,23 @@ function Editor({
   );
 }
 
+interface NotesPayload {
+  notes: Note[];
+  taskOptions?: Array<{ id: string; title: string }>;
+}
+
 export default function NotesPage() {
   const { dbReady } = useAuth();
-  const [notes, setNotes] = useState<Note[]>(() => (dbReady ? [] : seed));
-  const [tasks, setTasks] = useState<Task[]>(() => (dbReady ? [] : seedTasks));
+  const [fallbackNotes, setFallbackNotes] = useState<Note[]>(seed);
+  const { data, loading } = useCachedQuery<NotesPayload>(
+    "/api/notes",
+    dbReady,
+    dbReady ? { notes: [], taskOptions: [] } : { notes: fallbackNotes, taskOptions: seedTasks.map((t) => ({ id: t.id, title: t.title })) },
+  );
+  const notes = dbReady ? data.notes : fallbackNotes;
+  const tasks = dbReady
+    ? data.taskOptions ?? []
+    : seedTasks.map((t) => ({ id: t.id, title: t.title }));
   const [folder, setFolder] = useState("All notes");
   const [q, setQ] = useState("");
   const [tag, setTag] = useState<string | null>(null);
@@ -78,32 +93,6 @@ export default function NotesPage() {
   const [editing, setEditing] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      Promise.all([
-        apiFetch<{ notes: Note[] }>("/api/notes"),
-        apiFetch<{ tasks: Task[] }>("/api/tasks"),
-      ])
-        .then(([nRes, tRes]) => {
-          if (!active) return;
-          setNotes(nRes.notes);
-          setTasks(tRes.tasks);
-          if (nRes.notes.length) {
-            setActiveId((prev) => (nRes.notes.some((x) => x.id === prev) ? prev : nRes.notes[0].id));
-          }
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
 
   const allTags = useMemo(
     () => Array.from(new Set(notes.flatMap((n) => n.tags))).sort(),
@@ -124,13 +113,20 @@ export default function NotesPage() {
   const update = (patch: Partial<Note>) => {
     if (!active) return;
     const id = active.id;
-    setNotes((ns) => ns.map((n) => (n.id === id ? { ...n, ...patch } : n)));
-    if (dbReady) {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => {
-        void apiFetch(`/api/notes/${id}`, { method: "PATCH", json: patch }).catch(() => undefined);
-      }, 400);
+    if (!dbReady) {
+      setFallbackNotes((ns) => ns.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+      return;
     }
+    mutateCache<NotesPayload>("/api/notes", (prev) => ({
+      ...prev,
+      notes: prev.notes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+    }));
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      void apiFetch(`/api/notes/${id}`, { method: "PATCH", json: patch }).catch(() => {
+        void revalidateKey("/api/notes", true);
+      });
+    }, 350);
   };
 
   const create = async (kind: Note["kind"]) => {
@@ -148,11 +144,15 @@ export default function NotesPage() {
         json: payload,
       }).catch(() => null);
       if (res?.note) {
-        setNotes((ns) => [res.note, ...ns]);
+        mutateCache<NotesPayload>("/api/notes", (prev) => ({
+          ...prev,
+          notes: [res.note, ...prev.notes],
+        }));
         setActiveId(res.note.id);
         setEditing(true);
         return;
       }
+      return;
     }
     const n: Note = {
       id: crypto.randomUUID(),
@@ -160,7 +160,7 @@ export default function NotesPage() {
       excerpt: "",
       updated: "Just now",
     };
-    setNotes((ns) => [n, ...ns]);
+    setFallbackNotes((ns) => [n, ...ns]);
     setActiveId(n.id);
     setEditing(true);
   };
@@ -188,6 +188,10 @@ export default function NotesPage() {
         }
       />
 
+      {loading ? (
+        <NotesSkeleton />
+      ) : (
+      <>
       <div className={cn("-mx-4 mb-4 space-y-2.5 px-4 lg:hidden", editing && "hidden")}>
         <div className="flex gap-2 overflow-x-auto pb-1">
           {noteFolders.map((f) => (
@@ -434,6 +438,8 @@ export default function NotesPage() {
           <Card className="p-10 text-center text-sm text-muted">Select a note to start writing.</Card>
         )}
       </div>
+      </>
+      )}
     </>
   );
 }

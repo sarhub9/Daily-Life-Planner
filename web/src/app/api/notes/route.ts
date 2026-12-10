@@ -24,12 +24,19 @@ export async function OPTIONS() {
 export async function GET(req: Request) {
   try {
     const { user } = await requireAuth(req);
-    const notes = await prisma.note.findMany({
-      where: { userId: user.id, deletedAt: null },
-      include: { linkedTask: { select: { title: true } } },
-      orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }],
-    });
-    return jsonOk({ notes: notes.map(serializeNote) });
+    const [notes, tasks] = await Promise.all([
+      prisma.note.findMany({
+        where: { userId: user.id, deletedAt: null },
+        include: { linkedTask: { select: { title: true } } },
+        orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }],
+      }),
+      prisma.task.findMany({
+        where: { userId: user.id, deletedAt: null },
+        select: { id: true, title: true },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+    return jsonOk({ notes: notes.map(serializeNote), taskOptions: tasks });
   } catch (err) {
     return handleApiError(err);
   }

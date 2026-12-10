@@ -538,3 +538,17 @@ export function Avatar({
     </span>
   );
 }
+
+/** Warm parchment shimmer placeholder shown while async data is loading. */
+export function Skeleton({
+  className,
+  ...rest
+}: ComponentProps<"div">) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn("skeleton-shimmer rounded-2xl bg-[#f3ebdd]", className)}
+      {...rest}
+    />
+  );
+}
