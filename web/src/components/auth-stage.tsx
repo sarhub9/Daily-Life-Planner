@@ -204,7 +204,10 @@ export function AuthStage({
             </span>
             <span className="mt-1 text-[14px] text-[#55546a]">Plan smarter. Live better.</span>
           </div>
-          <div className="relative w-full max-w-[min(100%,28rem)]" style={{ zoom: scale }}>
+          <div
+            className="relative w-full max-w-[min(100%,28rem)]"
+            style={barePanel ? undefined : { zoom: scale }}
+          >
             {barePanel ? children : (
               <Card width={cardW} compact>
                 {children}

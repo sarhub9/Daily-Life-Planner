@@ -386,6 +386,23 @@ select::picker-icon {
   height: auto !important;
 }
 
+/* Hide Clerk's "Development mode" badge/banner on the auth card */
+.clerk-auth-panel .cl-footer > div:not(.cl-footerAction),
+.clerk-auth-panel .cl-footer > [class*="cl-internal"]:not(.cl-footerAction),
+.clerk-auth-panel .cl-footerPages,
+.clerk-auth-panel .cl-internal-1dauvpw,
+.clerk-auth-panel .cl-badge {
+  display: none !important;
+}
+.clerk-auth-panel .cl-footer {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+@media (max-width: 480px) {
+  .clerk-auth-panel .cl-socialButtonsBlockButton { height: 2.75rem; }
+  .clerk-auth-panel .cl-formFieldInput { font-size: 16px; } /* avoid iOS zoom on focus */
+}
+
 /* Account page: centered in main column (not viewport-offset modal) */
 .clerk-account-page .cl-rootBox,
 .clerk-account-page .cl-cardBox {

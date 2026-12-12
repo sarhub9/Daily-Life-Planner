@@ -10,9 +10,9 @@ export const clerkAuthAppearance = {
     rootBox: "w-full",
     cardBox: "w-full",
     card:
-      "w-full rounded-[40px] border-0 bg-white px-10 pb-10 pt-10 gap-6 shadow-[0_30px_80px_-30px_rgba(180,110,20,0.22)]",
+      "w-full rounded-[28px] sm:rounded-[40px] border-0 bg-white px-5 pb-6 pt-7 sm:px-10 sm:pb-10 sm:pt-10 gap-5 sm:gap-6 shadow-[0_30px_80px_-30px_rgba(180,110,20,0.22)]",
     header: "gap-1.5",
-    headerTitle: "text-[1.75rem] font-extrabold tracking-tight text-[#14110c]",
+    headerTitle: "text-[1.5rem] sm:text-[1.75rem] font-extrabold tracking-tight text-[#14110c]",
     headerSubtitle: "text-[15px] leading-relaxed text-[#55546a]",
     main: "gap-5",
     socialButtons: "gap-3",
