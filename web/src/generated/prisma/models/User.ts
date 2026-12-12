@@ -26,6 +26,7 @@ export type AggregateUser = {
 
 export type UserMinAggregateOutputType = {
   id: string | null
+  clerkUserId: string | null
   name: string | null
   email: string | null
   passwordHash: string | null
@@ -43,6 +44,7 @@ export type UserMinAggregateOutputType = {
 
 export type UserMaxAggregateOutputType = {
   id: string | null
+  clerkUserId: string | null
   name: string | null
   email: string | null
   passwordHash: string | null
@@ -60,6 +62,7 @@ export type UserMaxAggregateOutputType = {
 
 export type UserCountAggregateOutputType = {
   id: number
+  clerkUserId: number
   name: number
   email: number
   passwordHash: number
@@ -79,6 +82,7 @@ export type UserCountAggregateOutputType = {
 
 export type UserMinAggregateInputType = {
   id?: true
+  clerkUserId?: true
   name?: true
   email?: true
   passwordHash?: true
@@ -96,6 +100,7 @@ export type UserMinAggregateInputType = {
 
 export type UserMaxAggregateInputType = {
   id?: true
+  clerkUserId?: true
   name?: true
   email?: true
   passwordHash?: true
@@ -113,6 +118,7 @@ export type UserMaxAggregateInputType = {
 
 export type UserCountAggregateInputType = {
   id?: true
+  clerkUserId?: true
   name?: true
   email?: true
   passwordHash?: true
@@ -203,9 +209,10 @@ export type UserGroupByArgs<ExtArgs extends runtime.Types.Extensions.InternalArg
 
 export type UserGroupByOutputType = {
   id: string
+  clerkUserId: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash: string | null
   role: $Enums.Role
   isPrimarySuperAdmin: boolean
   status: $Enums.UserStatus
@@ -241,9 +248,10 @@ export type UserWhereInput = {
   OR?: Prisma.UserWhereInput[]
   NOT?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
   id?: Prisma.StringFilter<"User"> | string
+  clerkUserId?: Prisma.StringNullableFilter<"User"> | string | null
   name?: Prisma.StringFilter<"User"> | string
   email?: Prisma.StringFilter<"User"> | string
-  passwordHash?: Prisma.StringFilter<"User"> | string
+  passwordHash?: Prisma.StringNullableFilter<"User"> | string | null
   role?: Prisma.EnumRoleFilter<"User"> | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFilter<"User"> | boolean
   status?: Prisma.EnumUserStatusFilter<"User"> | $Enums.UserStatus
@@ -272,9 +280,10 @@ export type UserWhereInput = {
 
 export type UserOrderByWithRelationInput = {
   id?: Prisma.SortOrder
+  clerkUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   name?: Prisma.SortOrder
   email?: Prisma.SortOrder
-  passwordHash?: Prisma.SortOrder
+  passwordHash?: Prisma.SortOrderInput | Prisma.SortOrder
   role?: Prisma.SortOrder
   isPrimarySuperAdmin?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -303,12 +312,13 @@ export type UserOrderByWithRelationInput = {
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
   id?: string
+  clerkUserId?: string
   email?: string
   AND?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
   OR?: Prisma.UserWhereInput[]
   NOT?: Prisma.UserWhereInput | Prisma.UserWhereInput[]
   name?: Prisma.StringFilter<"User"> | string
-  passwordHash?: Prisma.StringFilter<"User"> | string
+  passwordHash?: Prisma.StringNullableFilter<"User"> | string | null
   role?: Prisma.EnumRoleFilter<"User"> | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFilter<"User"> | boolean
   status?: Prisma.EnumUserStatusFilter<"User"> | $Enums.UserStatus
@@ -333,13 +343,14 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   notificationPref?: Prisma.XOR<Prisma.NotificationPreferenceNullableScalarRelationFilter, Prisma.NotificationPreferenceWhereInput> | null
   dashboardPref?: Prisma.XOR<Prisma.DashboardPreferenceNullableScalarRelationFilter, Prisma.DashboardPreferenceWhereInput> | null
   auditLogs?: Prisma.AuditLogListRelationFilter
-}, "id" | "email">
+}, "id" | "clerkUserId" | "email">
 
 export type UserOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
+  clerkUserId?: Prisma.SortOrderInput | Prisma.SortOrder
   name?: Prisma.SortOrder
   email?: Prisma.SortOrder
-  passwordHash?: Prisma.SortOrder
+  passwordHash?: Prisma.SortOrderInput | Prisma.SortOrder
   role?: Prisma.SortOrder
   isPrimarySuperAdmin?: Prisma.SortOrder
   status?: Prisma.SortOrder
@@ -360,9 +371,10 @@ export type UserScalarWhereWithAggregatesInput = {
   OR?: Prisma.UserScalarWhereWithAggregatesInput[]
   NOT?: Prisma.UserScalarWhereWithAggregatesInput | Prisma.UserScalarWhereWithAggregatesInput[]
   id?: Prisma.StringWithAggregatesFilter<"User"> | string
+  clerkUserId?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   name?: Prisma.StringWithAggregatesFilter<"User"> | string
   email?: Prisma.StringWithAggregatesFilter<"User"> | string
-  passwordHash?: Prisma.StringWithAggregatesFilter<"User"> | string
+  passwordHash?: Prisma.StringNullableWithAggregatesFilter<"User"> | string | null
   role?: Prisma.EnumRoleWithAggregatesFilter<"User"> | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolWithAggregatesFilter<"User"> | boolean
   status?: Prisma.EnumUserStatusWithAggregatesFilter<"User"> | $Enums.UserStatus
@@ -377,9 +389,10 @@ export type UserScalarWhereWithAggregatesInput = {
 
 export type UserCreateInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -408,9 +421,10 @@ export type UserCreateInput = {
 
 export type UserUncheckedCreateInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -439,9 +453,10 @@ export type UserUncheckedCreateInput = {
 
 export type UserUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -470,9 +485,10 @@ export type UserUpdateInput = {
 
 export type UserUncheckedUpdateInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -501,9 +517,10 @@ export type UserUncheckedUpdateInput = {
 
 export type UserCreateManyInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -518,9 +535,10 @@ export type UserCreateManyInput = {
 
 export type UserUpdateManyMutationInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -535,9 +553,10 @@ export type UserUpdateManyMutationInput = {
 
 export type UserUncheckedUpdateManyInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -552,6 +571,7 @@ export type UserUncheckedUpdateManyInput = {
 
 export type UserCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  clerkUserId?: Prisma.SortOrder
   name?: Prisma.SortOrder
   email?: Prisma.SortOrder
   passwordHash?: Prisma.SortOrder
@@ -569,6 +589,7 @@ export type UserCountOrderByAggregateInput = {
 
 export type UserMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  clerkUserId?: Prisma.SortOrder
   name?: Prisma.SortOrder
   email?: Prisma.SortOrder
   passwordHash?: Prisma.SortOrder
@@ -586,6 +607,7 @@ export type UserMaxOrderByAggregateInput = {
 
 export type UserMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
+  clerkUserId?: Prisma.SortOrder
   name?: Prisma.SortOrder
   email?: Prisma.SortOrder
   passwordHash?: Prisma.SortOrder
@@ -613,6 +635,10 @@ export type UserNullableScalarRelationFilter = {
 
 export type StringFieldUpdateOperationsInput = {
   set?: string
+}
+
+export type NullableStringFieldUpdateOperationsInput = {
+  set?: string | null
 }
 
 export type EnumRoleFieldUpdateOperationsInput = {
@@ -835,9 +861,10 @@ export type UserUpdateOneWithoutAuditLogsNestedInput = {
 
 export type UserCreateWithoutSessionsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -865,9 +892,10 @@ export type UserCreateWithoutSessionsInput = {
 
 export type UserUncheckedCreateWithoutSessionsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -911,9 +939,10 @@ export type UserUpdateToOneWithWhereWithoutSessionsInput = {
 
 export type UserUpdateWithoutSessionsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -941,9 +970,10 @@ export type UserUpdateWithoutSessionsInput = {
 
 export type UserUncheckedUpdateWithoutSessionsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -971,9 +1001,10 @@ export type UserUncheckedUpdateWithoutSessionsInput = {
 
 export type UserCreateWithoutPasswordResetsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1001,9 +1032,10 @@ export type UserCreateWithoutPasswordResetsInput = {
 
 export type UserUncheckedCreateWithoutPasswordResetsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1047,9 +1079,10 @@ export type UserUpdateToOneWithWhereWithoutPasswordResetsInput = {
 
 export type UserUpdateWithoutPasswordResetsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1077,9 +1110,10 @@ export type UserUpdateWithoutPasswordResetsInput = {
 
 export type UserUncheckedUpdateWithoutPasswordResetsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1107,9 +1141,10 @@ export type UserUncheckedUpdateWithoutPasswordResetsInput = {
 
 export type UserCreateWithoutEmailVerificationsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1137,9 +1172,10 @@ export type UserCreateWithoutEmailVerificationsInput = {
 
 export type UserUncheckedCreateWithoutEmailVerificationsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1183,9 +1219,10 @@ export type UserUpdateToOneWithWhereWithoutEmailVerificationsInput = {
 
 export type UserUpdateWithoutEmailVerificationsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1213,9 +1250,10 @@ export type UserUpdateWithoutEmailVerificationsInput = {
 
 export type UserUncheckedUpdateWithoutEmailVerificationsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1243,9 +1281,10 @@ export type UserUncheckedUpdateWithoutEmailVerificationsInput = {
 
 export type UserCreateWithoutPushTokensInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1273,9 +1312,10 @@ export type UserCreateWithoutPushTokensInput = {
 
 export type UserUncheckedCreateWithoutPushTokensInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1319,9 +1359,10 @@ export type UserUpdateToOneWithWhereWithoutPushTokensInput = {
 
 export type UserUpdateWithoutPushTokensInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1349,9 +1390,10 @@ export type UserUpdateWithoutPushTokensInput = {
 
 export type UserUncheckedUpdateWithoutPushTokensInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1379,9 +1421,10 @@ export type UserUncheckedUpdateWithoutPushTokensInput = {
 
 export type UserCreateWithoutTasksInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1409,9 +1452,10 @@ export type UserCreateWithoutTasksInput = {
 
 export type UserUncheckedCreateWithoutTasksInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1455,9 +1499,10 @@ export type UserUpdateToOneWithWhereWithoutTasksInput = {
 
 export type UserUpdateWithoutTasksInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1485,9 +1530,10 @@ export type UserUpdateWithoutTasksInput = {
 
 export type UserUncheckedUpdateWithoutTasksInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1515,9 +1561,10 @@ export type UserUncheckedUpdateWithoutTasksInput = {
 
 export type UserCreateWithoutEventsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1545,9 +1592,10 @@ export type UserCreateWithoutEventsInput = {
 
 export type UserUncheckedCreateWithoutEventsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1591,9 +1639,10 @@ export type UserUpdateToOneWithWhereWithoutEventsInput = {
 
 export type UserUpdateWithoutEventsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1621,9 +1670,10 @@ export type UserUpdateWithoutEventsInput = {
 
 export type UserUncheckedUpdateWithoutEventsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1651,9 +1701,10 @@ export type UserUncheckedUpdateWithoutEventsInput = {
 
 export type UserCreateWithoutHabitsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1681,9 +1732,10 @@ export type UserCreateWithoutHabitsInput = {
 
 export type UserUncheckedCreateWithoutHabitsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1727,9 +1779,10 @@ export type UserUpdateToOneWithWhereWithoutHabitsInput = {
 
 export type UserUpdateWithoutHabitsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1757,9 +1810,10 @@ export type UserUpdateWithoutHabitsInput = {
 
 export type UserUncheckedUpdateWithoutHabitsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1787,9 +1841,10 @@ export type UserUncheckedUpdateWithoutHabitsInput = {
 
 export type UserCreateWithoutHabitLogsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1817,9 +1872,10 @@ export type UserCreateWithoutHabitLogsInput = {
 
 export type UserUncheckedCreateWithoutHabitLogsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1863,9 +1919,10 @@ export type UserUpdateToOneWithWhereWithoutHabitLogsInput = {
 
 export type UserUpdateWithoutHabitLogsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1893,9 +1950,10 @@ export type UserUpdateWithoutHabitLogsInput = {
 
 export type UserUncheckedUpdateWithoutHabitLogsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -1923,9 +1981,10 @@ export type UserUncheckedUpdateWithoutHabitLogsInput = {
 
 export type UserCreateWithoutGoalsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1953,9 +2012,10 @@ export type UserCreateWithoutGoalsInput = {
 
 export type UserUncheckedCreateWithoutGoalsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -1999,9 +2059,10 @@ export type UserUpdateToOneWithWhereWithoutGoalsInput = {
 
 export type UserUpdateWithoutGoalsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2029,9 +2090,10 @@ export type UserUpdateWithoutGoalsInput = {
 
 export type UserUncheckedUpdateWithoutGoalsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2059,9 +2121,10 @@ export type UserUncheckedUpdateWithoutGoalsInput = {
 
 export type UserCreateWithoutNotesInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2089,9 +2152,10 @@ export type UserCreateWithoutNotesInput = {
 
 export type UserUncheckedCreateWithoutNotesInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2135,9 +2199,10 @@ export type UserUpdateToOneWithWhereWithoutNotesInput = {
 
 export type UserUpdateWithoutNotesInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2165,9 +2230,10 @@ export type UserUpdateWithoutNotesInput = {
 
 export type UserUncheckedUpdateWithoutNotesInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2195,9 +2261,10 @@ export type UserUncheckedUpdateWithoutNotesInput = {
 
 export type UserCreateWithoutNotificationsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2225,9 +2292,10 @@ export type UserCreateWithoutNotificationsInput = {
 
 export type UserUncheckedCreateWithoutNotificationsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2271,9 +2339,10 @@ export type UserUpdateToOneWithWhereWithoutNotificationsInput = {
 
 export type UserUpdateWithoutNotificationsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2301,9 +2370,10 @@ export type UserUpdateWithoutNotificationsInput = {
 
 export type UserUncheckedUpdateWithoutNotificationsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2331,9 +2401,10 @@ export type UserUncheckedUpdateWithoutNotificationsInput = {
 
 export type UserCreateWithoutNotificationPrefInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2361,9 +2432,10 @@ export type UserCreateWithoutNotificationPrefInput = {
 
 export type UserUncheckedCreateWithoutNotificationPrefInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2407,9 +2479,10 @@ export type UserUpdateToOneWithWhereWithoutNotificationPrefInput = {
 
 export type UserUpdateWithoutNotificationPrefInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2437,9 +2510,10 @@ export type UserUpdateWithoutNotificationPrefInput = {
 
 export type UserUncheckedUpdateWithoutNotificationPrefInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2467,9 +2541,10 @@ export type UserUncheckedUpdateWithoutNotificationPrefInput = {
 
 export type UserCreateWithoutDashboardPrefInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2497,9 +2572,10 @@ export type UserCreateWithoutDashboardPrefInput = {
 
 export type UserUncheckedCreateWithoutDashboardPrefInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2543,9 +2619,10 @@ export type UserUpdateToOneWithWhereWithoutDashboardPrefInput = {
 
 export type UserUpdateWithoutDashboardPrefInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2573,9 +2650,10 @@ export type UserUpdateWithoutDashboardPrefInput = {
 
 export type UserUncheckedUpdateWithoutDashboardPrefInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2603,9 +2681,10 @@ export type UserUncheckedUpdateWithoutDashboardPrefInput = {
 
 export type UserCreateWithoutAuditLogsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2633,9 +2712,10 @@ export type UserCreateWithoutAuditLogsInput = {
 
 export type UserUncheckedCreateWithoutAuditLogsInput = {
   id?: string
+  clerkUserId?: string | null
   name: string
   email: string
-  passwordHash: string
+  passwordHash?: string | null
   role?: $Enums.Role
   isPrimarySuperAdmin?: boolean
   status?: $Enums.UserStatus
@@ -2679,9 +2759,10 @@ export type UserUpdateToOneWithWhereWithoutAuditLogsInput = {
 
 export type UserUpdateWithoutAuditLogsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2709,9 +2790,10 @@ export type UserUpdateWithoutAuditLogsInput = {
 
 export type UserUncheckedUpdateWithoutAuditLogsInput = {
   id?: Prisma.StringFieldUpdateOperationsInput | string
+  clerkUserId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   name?: Prisma.StringFieldUpdateOperationsInput | string
   email?: Prisma.StringFieldUpdateOperationsInput | string
-  passwordHash?: Prisma.StringFieldUpdateOperationsInput | string
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   role?: Prisma.EnumRoleFieldUpdateOperationsInput | $Enums.Role
   isPrimarySuperAdmin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.EnumUserStatusFieldUpdateOperationsInput | $Enums.UserStatus
@@ -2869,6 +2951,7 @@ export type UserCountOutputTypeCountAuditLogsArgs<ExtArgs extends runtime.Types.
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  clerkUserId?: boolean
   name?: boolean
   email?: boolean
   passwordHash?: boolean
@@ -2901,6 +2984,7 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
 
 export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  clerkUserId?: boolean
   name?: boolean
   email?: boolean
   passwordHash?: boolean
@@ -2918,6 +3002,7 @@ export type UserSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
 
 export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
+  clerkUserId?: boolean
   name?: boolean
   email?: boolean
   passwordHash?: boolean
@@ -2935,6 +3020,7 @@ export type UserSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
 
 export type UserSelectScalar = {
   id?: boolean
+  clerkUserId?: boolean
   name?: boolean
   email?: boolean
   passwordHash?: boolean
@@ -2950,7 +3036,7 @@ export type UserSelectScalar = {
   deletedAt?: boolean
 }
 
-export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "email" | "passwordHash" | "role" | "isPrimarySuperAdmin" | "status" | "emailVerifiedAt" | "city" | "timezone" | "lastActiveAt" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["user"]>
+export type UserOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "clerkUserId" | "name" | "email" | "passwordHash" | "role" | "isPrimarySuperAdmin" | "status" | "emailVerifiedAt" | "city" | "timezone" | "lastActiveAt" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["user"]>
 export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   sessions?: boolean | Prisma.User$sessionsArgs<ExtArgs>
   passwordResets?: boolean | Prisma.User$passwordResetsArgs<ExtArgs>
@@ -2991,9 +3077,10 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: string
+    clerkUserId: string | null
     name: string
     email: string
-    passwordHash: string
+    passwordHash: string | null
     role: $Enums.Role
     isPrimarySuperAdmin: boolean
     status: $Enums.UserStatus
@@ -3442,6 +3529,7 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
  */
 export interface UserFieldRefs {
   readonly id: Prisma.FieldRef<"User", 'String'>
+  readonly clerkUserId: Prisma.FieldRef<"User", 'String'>
   readonly name: Prisma.FieldRef<"User", 'String'>
   readonly email: Prisma.FieldRef<"User", 'String'>
   readonly passwordHash: Prisma.FieldRef<"User", 'String'>

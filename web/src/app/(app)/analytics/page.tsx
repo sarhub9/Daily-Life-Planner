@@ -75,6 +75,7 @@ function scoreSignal(v: number) {
 
 interface AnalyticsPayload {
   weeklyScores: typeof mockWeeklyScores;
+  scoreDelta?: number;
   monthlyTrend: number[];
   timeDistribution: typeof mockTimeDistribution;
   habitConsistency: number;
@@ -84,6 +85,7 @@ interface AnalyticsPayload {
 
 const mockAnalytics: AnalyticsPayload = {
   weeklyScores: mockWeeklyScores,
+  scoreDelta: 6,
   monthlyTrend: mockMonthlyTrend,
   timeDistribution: mockTimeDistribution,
   habitConsistency: Math.round(
@@ -97,6 +99,7 @@ const mockAnalytics: AnalyticsPayload = {
 
 const emptyAnalytics: AnalyticsPayload = {
   weeklyScores: [],
+  scoreDelta: 0,
   monthlyTrend: [0, 0],
   timeDistribution: [],
   habitConsistency: 0,
@@ -107,12 +110,38 @@ const emptyAnalytics: AnalyticsPayload = {
 export default function AnalyticsPage() {
   const { dbReady } = useAuth();
   const [range, setRange] = useState<"week" | "month">("week");
+  const [exporting, setExporting] = useState(false);
+
+  const exportReport = async () => {
+    if (!dbReady || exporting) return;
+    setExporting(true);
+    try {
+      const res = await fetch(`/api/analytics/export?range=${encodeURIComponent(range)}`, {
+        credentials: "include",
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const disp = res.headers.get("Content-Disposition");
+      const match = disp?.match(/filename="([^"]+)"/);
+      const filename = match?.[1] ?? `analytics-${range}.json`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
+  };
   const { data, loading } = useCachedQuery<AnalyticsPayload>(
     "/api/analytics",
     dbReady,
     dbReady ? emptyAnalytics : mockAnalytics,
   );
-  const { weeklyScores, monthlyTrend, timeDistribution, habits, habitConsistency: consistency, goalRate } =
+  const { weeklyScores, scoreDelta, monthlyTrend, timeDistribution, habits, habitConsistency: consistency, goalRate } =
     dbReady ? data : mockAnalytics;
 
   const avg = weeklyScores.length
@@ -147,8 +176,13 @@ export default function AnalyticsPage() {
                 { value: "month", label: "Monthly" },
               ]}
             />
-            <Button variant="outline">
-              <Download size={19} /> Export report
+            <Button
+              variant="outline"
+              type="button"
+              disabled={!dbReady || loading || exporting}
+              onClick={() => void exportReport()}
+            >
+              <Download size={19} /> {exporting ? "Exporting…" : "Export report"}
             </Button>
           </>
         }
@@ -165,7 +199,16 @@ export default function AnalyticsPage() {
           </Ring>
           <div>
             <p className="text-sm font-bold">Productivity score</p>
-            <Badge tone="green"><ArrowUpRight size={15} /> +6 vs last week</Badge>
+            {(() => {
+              const delta = scoreDelta ?? 0;
+              if (delta > 0) {
+                return <Badge tone="green"><ArrowUpRight size={15} /> +{delta} vs last week</Badge>;
+              }
+              if (delta < 0) {
+                return <Badge tone="red">{delta} vs last week</Badge>;
+              }
+              return <Badge tone="gray">No change vs last week</Badge>;
+            })()}
           </div>
         </Card>
         <Card className="p-5 sm:p-5">
@@ -306,25 +349,35 @@ export default function AnalyticsPage() {
 
         <Card className="p-7 lg:col-span-2">
           <SectionTitle num="Time distribution" title="Where your time goes" />
-          <div className="flex flex-wrap items-center gap-6">
-            <Donut data={timeDistribution} />
-            <ul className="flex-1 space-y-2.5 text-sm">
-              {timeDistribution.map((d) => (
-                <li key={d.label} className="flex items-center gap-2">
-                  <span className="size-3 rounded-full" style={{ background: grad(d.color) }} />
-                  <span className="font-semibold">{d.label}</span>
-                  <span className="ml-auto font-bold text-ink-2">{d.value}%</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {timeDistribution.length === 0 ? (
+            <p className="text-sm text-muted">No calendar events in your account yet—time split will appear once you add events.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-6">
+              <Donut data={timeDistribution} />
+              <ul className="flex-1 space-y-2.5 text-sm">
+                {timeDistribution.map((d) => (
+                  <li key={d.label} className="flex items-center gap-2">
+                    <span className="size-3 rounded-full" style={{ background: grad(d.color) }} />
+                    <span className="font-semibold">{d.label}</span>
+                    <span className="ml-auto font-bold text-ink-2">{d.value}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
 
         <Card className="p-7 lg:col-span-3">
           <SectionTitle num="Habit consistency" title="By habit" />
           <div className="space-y-5">
             {habits.map((h) => {
-              const rate = Math.round((h.history.reduce((a, b) => a + b, 0) / (h.history.length || 1)) * 100);
+              const today = new Date();
+              const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+              const created = h.createdAt ? new Date(h.createdAt) : today;
+              const createdStart = new Date(created.getFullYear(), created.getMonth(), created.getDate()).getTime();
+              const activeDays = Math.min(h.history.length || 28, Math.max(1, Math.floor((todayStart - createdStart) / 86_400_000) + 1));
+              const slice = h.history.slice(-activeDays);
+              const rate = Math.round((slice.reduce((a, b) => a + b, 0) / (slice.length || 1)) * 100);
               return (
                 <div key={h.id}>
                   <div className="mb-1.5 flex justify-between text-sm">
@@ -342,16 +395,44 @@ export default function AnalyticsPage() {
           <SectionTitle num="Reports" title="Weekly & monthly summaries" />
           <ul className="space-y-4">
             {[
-              ["Week 49 report", "82% tasks · 5 habits streaks"],
-              ["Week 48 report", "76% tasks · 4 habits streaks"],
-              ["November report", "Best month so far"],
-            ].map(([t, s]) => (
-              <li key={t} className="flex items-center gap-4 rounded-2xl border border-line bg-[var(--glass)] backdrop-blur-lg p-3">
+              {
+                title: "This week summary",
+                subtitle: `${totalTasks} tasks done · ${consistency}% habit consistency`,
+              },
+              {
+                title: "Monthly trend report",
+                subtitle: `${goalRate}% goal achievement · avg score ${avg}`,
+              },
+              {
+                title: "Time & focus summary",
+                subtitle: timeDistribution[0]
+                  ? `Top focus: ${timeDistribution[0].label} (${timeDistribution[0].value}%)`
+                  : "No scheduled time blocks yet",
+              },
+            ].map((item) => (
+              <li key={item.title} className="flex items-center gap-4 rounded-2xl border border-line bg-[var(--glass)] backdrop-blur-lg p-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold">{t}</p>
-                  <p className="text-xs text-muted">{s}</p>
+                  <p className="text-sm font-bold">{item.title}</p>
+                  <p className="text-xs text-muted">{item.subtitle}</p>
                 </div>
-                <Button variant="ghost" size="sm"><Download size={17} /> PDF</Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    const win = window.open("", "_blank", "width=760,height=640");
+                    if (win) {
+                      win.document.write(`<!doctype html><html><head><title>${item.title}</title><style>body{font-family:system-ui,sans-serif;padding:32px;color:#1d1a16}h1{font-size:22px;margin-bottom:8px}p{color:#555;margin:6px 0}ul{margin-top:16px;padding-left:20px}</style></head><body><h1>${item.title}</h1><p>${item.subtitle}</p><ul><li>Productivity score: ${avg}</li><li>Tasks completed this week: ${totalTasks}</li><li>Habit consistency: ${consistency}%</li><li>Goal achievement: ${goalRate}%</li></ul></body></html>`);
+                      win.document.close();
+                      win.focus();
+                      win.print();
+                    } else {
+                      window.print();
+                    }
+                  }}
+                >
+                  <Download size={17} /> PDF
+                </Button>
               </li>
             ))}
           </ul>

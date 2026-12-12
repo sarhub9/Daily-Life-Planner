@@ -3,6 +3,11 @@ import { requireAuth } from "@/lib/server/auth";
 import { ApiError, corsOptions, handleApiError, jsonOk, parseBody } from "@/lib/server/http";
 import { serializeEvent } from "@/lib/server/mappers";
 import { prisma } from "@/lib/server/prisma";
+import {
+  dateFromOffsetAndHour,
+  dayOffsetFromInstant,
+  hourDecimalInTimeZone,
+} from "@/lib/server/timezone";
 
 const patchEventSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
@@ -17,15 +22,6 @@ const patchEventSchema = z.object({
   location: z.string().nullable().optional(),
   recurring: z.string().nullable().optional(),
 });
-
-function dateFromOffsetAndHour(dayOffset: number, decimalHour: number): Date {
-  const d = new Date();
-  d.setDate(d.getDate() + dayOffset);
-  const hh = Math.floor(decimalHour);
-  const mm = Math.round((decimalHour - hh) * 60);
-  d.setHours(hh, mm, 0, 0);
-  return d;
-}
 
 export async function OPTIONS() {
   return corsOptions();
@@ -50,12 +46,18 @@ export async function PATCH(
     if (body.startAt) startAt = new Date(body.startAt);
     if (body.endAt) endAt = new Date(body.endAt);
     if (!body.startAt && (body.dayOffset !== undefined || body.start !== undefined)) {
-      const currStart = existing.startAt.getHours() + existing.startAt.getMinutes() / 60;
-      const dayOff = body.dayOffset ?? 0;
+      const dayOff =
+        body.dayOffset !== undefined
+          ? body.dayOffset
+          : dayOffsetFromInstant(existing.startAt, user.timezone);
+      const currStart = hourDecimalInTimeZone(existing.startAt, user.timezone);
       const startH = body.start ?? currStart;
-      startAt = dateFromOffsetAndHour(dayOff, startH);
+      startAt = dateFromOffsetAndHour(dayOff, startH, user.timezone);
       const durMs = existing.endAt.getTime() - existing.startAt.getTime();
-      endAt = body.end !== undefined ? dateFromOffsetAndHour(dayOff, body.end) : new Date(startAt.getTime() + durMs);
+      endAt =
+        body.end !== undefined
+          ? dateFromOffsetAndHour(dayOff, body.end, user.timezone)
+          : new Date(startAt.getTime() + durMs);
     }
 
     const updated = await prisma.calendarEvent.update({
@@ -75,7 +77,7 @@ export async function PATCH(
       },
     });
 
-    return jsonOk({ event: serializeEvent(updated) });
+    return jsonOk({ event: serializeEvent(updated, { timeZone: user.timezone }) });
   } catch (err) {
     return handleApiError(err);
   }

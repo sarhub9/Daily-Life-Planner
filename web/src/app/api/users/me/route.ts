@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { clearSessionCookie, requireAuth } from "@/lib/server/auth";
+import { clerkClient } from "@clerk/nextjs/server";
+import { requireAuth } from "@/lib/server/auth";
 import { corsOptions, handleApiError, jsonOk, parseBody } from "@/lib/server/http";
 import { serializeUser } from "@/lib/server/mappers";
 import { prisma } from "@/lib/server/prisma";
 
 const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
-  email: z.string().trim().email().toLowerCase().optional(),
   city: z.string().trim().min(1).max(80).optional(),
   timezone: z.string().trim().min(1).max(80).optional(),
   widgets: z.array(z.string()).optional(),
@@ -38,7 +38,6 @@ export async function PATCH(req: Request) {
       where: { id: user.id },
       data: {
         ...(body.name !== undefined ? { name: body.name } : {}),
-        ...(body.email !== undefined ? { email: body.email } : {}),
         ...(body.city !== undefined ? { city: body.city } : {}),
         ...(body.timezone !== undefined ? { timezone: body.timezone } : {}),
       },
@@ -60,18 +59,14 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const { user } = await requireAuth(req);
-    await prisma.$transaction([
-      prisma.session.updateMany({
-        where: { userId: user.id, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-      prisma.user.delete({ where: { id: user.id } }),
-    ]);
-
-    const res = jsonOk({ ok: true });
-    clearSessionCookie(res);
-    return res;
+    const { user, clerkUserId } = await requireAuth(req);
+    const client = await clerkClient();
+    await client.users.deleteUser(clerkUserId);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { deletedAt: new Date(), clerkUserId: null },
+    });
+    return jsonOk({ ok: true });
   } catch (err) {
     return handleApiError(err);
   }

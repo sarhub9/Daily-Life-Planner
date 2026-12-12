@@ -31,8 +31,8 @@ export const fmtShort = (d: Date) =>
   d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 export function fmtHour(h: number) {
-  const hh = Math.floor(h);
-  const mm = Math.round((h - hh) * 60);
+  const hh = ((Math.floor(h) % 24) + 24) % 24;
+  const mm = Math.round((h - Math.floor(h)) * 60);
   const ap = hh >= 12 ? "PM" : "AM";
   const h12 = hh % 12 === 0 ? 12 : hh % 12;
   return `${h12}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${ap}`;

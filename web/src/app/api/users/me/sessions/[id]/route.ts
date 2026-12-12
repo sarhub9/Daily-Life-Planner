@@ -1,28 +1,25 @@
+import { clerkClient } from "@clerk/nextjs/server";
 import { requireAuth } from "@/lib/server/auth";
 import { ApiError, corsOptions, handleApiError, jsonOk } from "@/lib/server/http";
-import { prisma } from "@/lib/server/prisma";
 
 export async function OPTIONS() {
   return corsOptions();
 }
 
-export async function DELETE(
-  req: Request,
-  context: { params: Promise<{ id: string }> },
-) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { user, session } = await requireAuth(req);
-    const { id } = await context.params;
-    if (id === session.id) {
-      throw new ApiError("Use /api/auth/logout to end your current session", 400);
+    const { clerkUserId } = await requireAuth(req);
+    const { id } = await params;
+    if (id.startsWith(`clerk:${clerkUserId}`)) {
+      throw new ApiError("Use the account menu to sign out of the current session", 400);
     }
 
-    const target = await prisma.session.findFirst({ where: { id, userId: user.id } });
-    if (!target) {
+    const client = await clerkClient();
+    const session = await client.sessions.getSession(id);
+    if (session.userId !== clerkUserId) {
       throw new ApiError("Session not found", 404);
     }
-
-    await prisma.session.update({ where: { id }, data: { revokedAt: new Date() } });
+    await client.sessions.revokeSession(id);
     return jsonOk({ ok: true });
   } catch (err) {
     return handleApiError(err);

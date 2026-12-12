@@ -9,6 +9,12 @@ import {
 } from "@/lib/server/mappers";
 import { getPool } from "@/lib/server/prisma";
 
+function parsePgTimestamp(val: unknown): Date {
+  const s = String(val);
+  if (/Z$|[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s);
+  return new Date(`${s}Z`);
+}
+
 export async function OPTIONS() {
   return corsOptions();
 }
@@ -80,40 +86,43 @@ export async function GET(req: Request) {
     const tasks = (row?.tasks ?? []).map((t) =>
       serializeTask({
         ...(t as unknown as Parameters<typeof serializeTask>[0]),
-        dueDate: t.dueDate ? new Date(String(t.dueDate)) : null,
-        completedAt: t.completedAt ? new Date(String(t.completedAt)) : null,
-        createdAt: new Date(String(t.createdAt)),
-        updatedAt: new Date(String(t.updatedAt)),
+        dueDate: t.dueDate ? parsePgTimestamp(t.dueDate) : null,
+        completedAt: t.completedAt ? parsePgTimestamp(t.completedAt) : null,
+        createdAt: parsePgTimestamp(t.createdAt),
+        updatedAt: parsePgTimestamp(t.updatedAt),
         deletedAt: null,
         subtasks: ((t.subtasks as Array<Record<string, unknown>>) ?? []).map((s) => ({
           ...(s as unknown as Parameters<typeof serializeTask>[0]["subtasks"][number]),
-          createdAt: new Date(String(s.createdAt)),
-          updatedAt: new Date(String(s.updatedAt)),
+          createdAt: parsePgTimestamp(s.createdAt),
+          updatedAt: parsePgTimestamp(s.updatedAt),
         })),
       }),
     );
 
     const events = (row?.events ?? []).map((e) =>
-      serializeEvent({
-        ...(e as unknown as Parameters<typeof serializeEvent>[0]),
-        startAt: new Date(String(e.startAt)),
-        endAt: new Date(String(e.endAt)),
-        createdAt: new Date(String(e.createdAt)),
-        updatedAt: new Date(String(e.updatedAt)),
-        deletedAt: null,
-      }),
+      serializeEvent(
+        {
+          ...(e as unknown as Parameters<typeof serializeEvent>[0]),
+          startAt: parsePgTimestamp(e.startAt),
+          endAt: parsePgTimestamp(e.endAt),
+          createdAt: parsePgTimestamp(e.createdAt),
+          updatedAt: parsePgTimestamp(e.updatedAt),
+          deletedAt: null,
+        },
+        { timeZone: user.timezone },
+      ),
     );
 
     const habits = (row?.habits ?? []).map((h) =>
       serializeHabit({
         ...(h as unknown as Parameters<typeof serializeHabit>[0]),
-        createdAt: new Date(String(h.createdAt)),
-        updatedAt: new Date(String(h.updatedAt)),
+        createdAt: parsePgTimestamp(h.createdAt),
+        updatedAt: parsePgTimestamp(h.updatedAt),
         deletedAt: null,
         logs: ((h.logs as Array<Record<string, unknown>>) ?? []).map((l) => ({
           ...(l as unknown as Parameters<typeof serializeHabit>[0]["logs"][number]),
-          createdAt: new Date(String(l.createdAt)),
-          updatedAt: new Date(String(l.updatedAt)),
+          createdAt: parsePgTimestamp(l.createdAt),
+          updatedAt: parsePgTimestamp(l.updatedAt),
         })),
       }),
     );
@@ -121,14 +130,14 @@ export async function GET(req: Request) {
     const goals = (row?.goals ?? []).map((g) =>
       serializeGoal({
         ...(g as unknown as Parameters<typeof serializeGoal>[0]),
-        deadline: g.deadline ? new Date(String(g.deadline)) : null,
-        createdAt: new Date(String(g.createdAt)),
-        updatedAt: new Date(String(g.updatedAt)),
+        deadline: g.deadline ? parsePgTimestamp(g.deadline) : null,
+        createdAt: parsePgTimestamp(g.createdAt),
+        updatedAt: parsePgTimestamp(g.updatedAt),
         deletedAt: null,
         milestones: ((g.milestones as Array<Record<string, unknown>>) ?? []).map((m) => ({
           ...(m as unknown as Parameters<typeof serializeGoal>[0]["milestones"][number]),
-          createdAt: new Date(String(m.createdAt)),
-          updatedAt: new Date(String(m.updatedAt)),
+          createdAt: parsePgTimestamp(m.createdAt),
+          updatedAt: parsePgTimestamp(m.updatedAt),
         })),
       }),
     );

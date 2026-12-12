@@ -1,7 +1,7 @@
 "use client";
 
-import { Bell, Flame, Moon, Plus, Sun, Trophy, XCircle } from "lucide-react";
-import { useState } from "react";
+import { Bell, Flame, Moon, Pencil, Plus, Sun, Trash2, Trophy, XCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
 import { HabitsSkeleton } from "@/components/skeletons";
@@ -14,6 +14,7 @@ import {
   Check,
   cn,
   Field,
+  IconButton,
   Input,
   Modal,
   PageHeader,
@@ -33,9 +34,19 @@ const routines = {
   anytime: { label: "Anytime", icon: Flame },
 } as const;
 
-function HabitRow({ h, onToggle }: { h: Habit; onToggle: () => void }) {
+function HabitRow({
+  h,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  h: Habit;
+  onToggle: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   return (
-    <div className="flex items-center gap-5 rounded-2xl border border-line bg-[var(--glass)] backdrop-blur-lg p-5">
+    <div className="group flex items-center gap-4 rounded-2xl border border-line bg-[var(--glass)] p-5 backdrop-blur-lg">
       <span className="flex size-10 shrink-0 items-center justify-center text-ink-2">
         <HabitIcon name={h.icon} size={22} />
       </span>
@@ -49,6 +60,14 @@ function HabitRow({ h, onToggle }: { h: Habit; onToggle: () => void }) {
             </span>
           )}
         </p>
+      </div>
+      <div className="flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+        <IconButton label={`Edit ${h.name}`} className="size-7" onClick={onEdit}>
+          <Pencil size={15} />
+        </IconButton>
+        <IconButton label={`Delete ${h.name}`} className="size-7 text-danger hover:bg-danger/10" onClick={onDelete}>
+          <Trash2 size={15} />
+        </IconButton>
       </div>
       <Badge tone="amber">
         <Flame size={15} style={{ color: "#eab308" }} /> {h.streak}
@@ -66,10 +85,50 @@ function Habits() {
     dbReady,
     dbReady ? { habits: [] } : { habits: fallbackHabits },
   );
-  const habits = dbReady ? data.habits : fallbackHabits;
+  const allHabits = dbReady ? data.habits : fallbackHabits;
+  const [searchQ, setSearchQ] = useState("");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) setSearchQ(q);
+  }, []);
+  const habits = useMemo(
+    () =>
+      !searchQ
+        ? allHabits
+        : allHabits.filter((h) => h.name.toLowerCase().includes(searchQ.toLowerCase())),
+    [allHabits, searchQ],
+  );
   const [range, setRange] = useState<"week" | "month">("month");
   const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" as Habit["routine"] });
+
+  const openEdit = (h: Habit) => {
+    setEditingId(h.id);
+    setDraft({ name: h.name, icon: h.icon, frequency: h.frequency, routine: h.routine });
+    setAdding(true);
+  };
+
+  const removeHabit = async (id: string) => {
+    if (!dbReady) {
+      setFallbackHabits((hs) => hs.filter((h) => h.id !== id));
+      return;
+    }
+    mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+      habits: prev.habits.filter((h) => h.id !== id),
+    }));
+    mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      habits: prev.habits.filter((h) => h.id !== id),
+    }));
+    try {
+      await apiFetch(`/api/habits/${id}`, { method: "DELETE" });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/habits", true);
+      void revalidateKey("/api/dashboard", true);
+    }
+  };
 
   const toggle = async (id: string) => {
     if (!dbReady) {
@@ -128,6 +187,36 @@ function Habits() {
 
   const add = async () => {
     if (!draft.name.trim()) return;
+    if (editingId) {
+      if (dbReady) {
+        const res = await apiFetch<{ habit: Habit }>(`/api/habits/${editingId}`, {
+          method: "PATCH",
+          json: draft,
+        }).catch(() => null);
+        if (res?.habit) {
+          mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+            habits: prev.habits.map((h) => (h.id === editingId ? res.habit : h)),
+          }));
+          mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            habits: prev.habits.map((h) => (h.id === editingId ? res.habit : h)),
+          }));
+          invalidateCache("/api/analytics");
+        }
+        setAdding(false);
+        setEditingId(null);
+        setDraft({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" });
+        return;
+      }
+      setFallbackHabits((hs) =>
+        hs.map((h) => (h.id === editingId ? { ...h, ...draft } : h)),
+      );
+      setAdding(false);
+      setEditingId(null);
+      setDraft({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" });
+      return;
+    }
+
     if (dbReady) {
       const res = await apiFetch<{ habit: Habit }>("/api/habits", {
         method: "POST",
@@ -218,8 +307,15 @@ function Habits() {
             <Trophy size={17} className="text-ink-2" /> Longest streak
           </p>
           <p className="mt-2 text-3xl font-extrabold">
-            {habits.length ? Math.max(...habits.map((h) => h.best)) : 0}
-            <span className="ml-1 text-sm font-semibold text-muted">days</span>
+            {(() => {
+              const best = habits.length ? Math.max(...habits.map((h) => h.best)) : 0;
+              return (
+                <>
+                  {best}{" "}
+                  <span className="text-sm font-semibold text-muted">{best === 1 ? "day" : "days"}</span>
+                </>
+              );
+            })()}
           </p>
         </Card>
       </div>
@@ -245,7 +341,13 @@ function Habits() {
                 </h2>
                 <div className="space-y-2.5">
                   {list.map((h) => (
-                    <HabitRow key={h.id} h={h} onToggle={() => toggle(h.id)} />
+                    <HabitRow
+                      key={h.id}
+                      h={h}
+                      onToggle={() => toggle(h.id)}
+                      onEdit={() => openEdit(h)}
+                      onDelete={() => removeHabit(h.id)}
+                    />
                   ))}
                 </div>
               </section>
@@ -331,12 +433,15 @@ function Habits() {
 
       <Modal
         open={adding}
-        onClose={() => setAdding(false)}
-        title="New habit"
+        onClose={() => {
+          setAdding(false);
+          setEditingId(null);
+        }}
+        title={editingId ? "Edit habit" : "New habit"}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
-            <Button onClick={add} disabled={!draft.name.trim()}>Create habit</Button>
+            <Button variant="ghost" onClick={() => { setAdding(false); setEditingId(null); }}>Cancel</Button>
+            <Button onClick={add} disabled={!draft.name.trim()}>{editingId ? "Save changes" : "Create habit"}</Button>
           </>
         }
       >

@@ -143,7 +143,7 @@ const prio = {
   urgent: { label: "Urgent", cls: "bg-[#ffe3e1] text-[#e5392f]", icon: Zap },
   high: { label: "High", cls: "bg-[#ffe9c7] text-[#e07a00]", icon: ArrowUp },
   medium: { label: "Medium", cls: "bg-[#ffecc2] text-[#c47a00]", icon: CalendarDays },
-  low: { label: "Normal", cls: "bg-[#f1eeea] text-ink-2", icon: null },
+  low: { label: "Low", cls: "bg-[#f1eeea] text-ink-2", icon: null },
 } as const;
 
 interface DashboardPayload {
@@ -269,7 +269,7 @@ function Dashboard() {
           label="Due today"
           bar={todayTasks.length ? (doneCount / todayTasks.length) * 100 : 0}
         />
-        <StatCard icon={<Flame size={28} fill="currentColor" />} value={loading ? "—" : `${topStreak} days`} label="Best streak" />
+        <StatCard icon={<Flame size={28} fill="currentColor" />} value={loading ? "—" : `${topStreak} ${topStreak === 1 ? "day" : "days"}`} label="Best streak" />
         <StatCard
           icon={<ChartNoAxesColumn size={28} strokeWidth={3.4} />}
           value={loading ? "—" : `${habitsDone} / ${habitState.length}`}

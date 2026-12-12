@@ -138,7 +138,7 @@ export const priorityMeta: Record<
   urgent: { label: "Urgent", tone: "crimson", color: "#e5392f" },
   high: { label: "High", tone: "red", color: "#e07a00" },
   medium: { label: "Medium", tone: "amber", color: "#c47a00" },
-  low: { label: "Normal", tone: "gray", color: "#a39b86" },
+  low: { label: "Low", tone: "gray", color: "#a39b86" },
 };
 
 export function PriorityBadge({ priority }: { priority: Priority }) {
@@ -428,7 +428,7 @@ export function Select({ className, style, ...props }: ComponentProps<"select">)
         className={cn(
           fieldBase,
           w,
-          "cursor-pointer whitespace-nowrap pl-3.5 pr-9 sm:pl-4 sm:pr-10 [&::-ms-expand]:hidden",
+          "appearance-none cursor-pointer whitespace-nowrap pl-3.5 pr-9 sm:pl-4 sm:pr-10 [&::-ms-expand]:hidden",
           className,
         )}
       />

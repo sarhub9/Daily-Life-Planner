@@ -10,6 +10,11 @@ import type {
   Task,
   User,
 } from "@/generated/prisma/client";
+import {
+  dayOffsetFromInstant,
+  hourDecimalInTimeZone,
+  resolveTimeZone,
+} from "@/lib/server/timezone";
 
 export function roleToUi(role: User["role"]): "Super Admin" | "User" {
   return role === "SUPER_ADMIN" ? "Super Admin" : "User";
@@ -69,16 +74,21 @@ export function serializeTask(t: Task & { subtasks: Subtask[] }) {
   };
 }
 
-export function serializeEvent(e: CalendarEvent) {
-  const start = e.startAt.getHours() + e.startAt.getMinutes() / 60;
-  const end = e.endAt.getHours() + e.endAt.getMinutes() / 60;
+export function serializeEvent(
+  e: CalendarEvent,
+  opts?: { timeZone?: string | null },
+) {
+  const tz = resolveTimeZone(opts?.timeZone);
+  const start = hourDecimalInTimeZone(e.startAt, tz);
+  const endRaw = hourDecimalInTimeZone(e.endAt, tz);
+  const end = endRaw > start ? endRaw : start + 0.5;
   return {
     id: e.id,
     title: e.title,
     description: e.description ?? undefined,
-    dayOffset: dayOffsetFromDate(e.startAt),
+    dayOffset: dayOffsetFromInstant(e.startAt, tz),
     start,
-    end: end > start ? end : start + 0.5,
+    end,
     startAt: e.startAt.toISOString(),
     endAt: e.endAt.toISOString(),
     allDay: e.allDay,
@@ -134,7 +144,7 @@ export function serializeGoal(g: Goal & { milestones: Milestone[] }) {
     progress: g.progress,
     target: g.target,
     deadline: g.deadline
-      ? g.deadline.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+      ? g.deadline.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
       : "No deadline",
     deadlineIso: g.deadline ? g.deadline.toISOString() : null,
     milestones: g.milestones

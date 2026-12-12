@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/server/auth";
 import { corsOptions, handleApiError, jsonOk, parseBody } from "@/lib/server/http";
 import { serializeEvent } from "@/lib/server/mappers";
 import { prisma } from "@/lib/server/prisma";
+import { dateFromOffsetAndHour } from "@/lib/server/timezone";
 
 const createEventSchema = z.object({
   title: z.string().trim().min(1).max(200),
@@ -18,15 +19,6 @@ const createEventSchema = z.object({
   recurring: z.string().nullable().optional(),
 });
 
-function dateFromOffsetAndHour(dayOffset: number, decimalHour: number): Date {
-  const d = new Date();
-  d.setDate(d.getDate() + dayOffset);
-  const hh = Math.floor(decimalHour);
-  const mm = Math.round((decimalHour - hh) * 60);
-  d.setHours(hh, mm, 0, 0);
-  return d;
-}
-
 export async function OPTIONS() {
   return corsOptions();
 }
@@ -39,7 +31,9 @@ export async function GET(req: Request) {
       orderBy: { startAt: "asc" },
     });
 
-    return jsonOk({ events: events.map(serializeEvent) });
+    return jsonOk({
+      events: events.map((e) => serializeEvent(e, { timeZone: user.timezone })),
+    });
   } catch (err) {
     return handleApiError(err);
   }
@@ -52,10 +46,14 @@ export async function POST(req: Request) {
 
     const startAt = body.startAt
       ? new Date(body.startAt)
-      : dateFromOffsetAndHour(body.dayOffset ?? 0, body.start ?? 9);
+      : dateFromOffsetAndHour(body.dayOffset ?? 0, body.start ?? 9, user.timezone);
     const endAt = body.endAt
       ? new Date(body.endAt)
-      : dateFromOffsetAndHour(body.dayOffset ?? 0, body.end ?? (body.start ?? 9) + 1);
+      : dateFromOffsetAndHour(
+          body.dayOffset ?? 0,
+          body.end ?? (body.start ?? 9) + 1,
+          user.timezone,
+        );
 
     const created = await prisma.calendarEvent.create({
       data: {
@@ -71,7 +69,7 @@ export async function POST(req: Request) {
       },
     });
 
-    return jsonOk({ event: serializeEvent(created) }, 201);
+    return jsonOk({ event: serializeEvent(created, { timeZone: user.timezone }) }, 201);
   } catch (err) {
     return handleApiError(err);
   }

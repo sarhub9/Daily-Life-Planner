@@ -6,16 +6,13 @@ import {
   CalendarDays,
   CalendarRange,
   ChartNoAxesColumn,
-  ChevronsUpDown,
   Flame,
   House,
   LayoutGrid,
   ListTodo,
-  LogOut,
   Menu,
   NotebookText,
   Plus,
-  Search,
   Settings,
   ShieldCheck,
   SquareCheckBig,
@@ -30,10 +27,12 @@ import { useAuth } from "./auth-provider";
 import { apiFetch } from "@/lib/api-client";
 import { mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import { notifications as mockNotifications } from "@/lib/mock";
-import type { AppNotification, CurrentUser } from "@/lib/types";
-import { Avatar, cn } from "./ui";
+import type { AppNotification } from "@/lib/types";
+import { cn } from "./ui";
 import { NotificationMenu } from "./notification-menu";
+import { GlobalSearch, type GlobalSearchHandle } from "./global-search";
 import { QuickAdd } from "./quick-add";
+import { SidebarAccount } from "./sidebar-account";
 
 const nav = [
   { href: "/dashboard", label: "Dashboard", icon: House },
@@ -123,41 +122,18 @@ function SidebarContent({
   onNavigate,
   unread,
   large,
-  user,
-  onLogout,
+  isAdmin,
 }: {
   onNavigate?: () => void;
   unread: number;
   large?: boolean;
-  user: CurrentUser;
-  onLogout: () => void;
+  isAdmin: boolean;
 }) {
   const pathname = usePathname();
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const accountMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!accountMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
-        setAccountMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAccountMenuOpen(false);
-    };
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [accountMenuOpen]);
 
   const is = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
-  const isAdmin = user.role === "Super Admin";
   const items = [...nav, ...(isAdmin ? [secondary[2]] : [])];
 
   if (!large) {
@@ -172,72 +148,7 @@ function SidebarContent({
           ))}
         </nav>
         <div className="flex-1" />
-        <div className="mx-6 my-3 border-t border-line" />
-        <div ref={accountMenuRef} className="relative px-3 pb-4">
-          {accountMenuOpen && (
-            <div
-              role="menu"
-              aria-label="Account menu"
-              className="pop absolute bottom-full left-3 z-40 mb-2 min-w-[228px] max-w-[280px] overflow-hidden rounded-2xl border border-line bg-surface shadow-pop"
-            >
-              <div className="flex items-center gap-2.5 border-b border-line-soft px-3.5 py-3">
-                <Avatar name={user.name} size={36} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13.5px] font-bold leading-tight text-ink">{user.name}</p>
-                  <p className="truncate text-[11.5px] text-muted">{user.email}</p>
-                </div>
-              </div>
-              <div className="py-1">
-                <Link
-                  href="/settings"
-                  role="menuitem"
-                  onClick={() => {
-                    setAccountMenuOpen(false);
-                    onNavigate?.();
-                  }}
-                  className="flex w-full items-center gap-3 px-3.5 py-2.5 text-[14px] font-medium text-ink-2 transition hover:bg-amber-100"
-                >
-                  <Settings size={17} strokeWidth={1.8} /> Settings
-                </Link>
-              </div>
-              <div className="border-t border-line-soft py-1">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setAccountMenuOpen(false);
-                    onLogout();
-                  }}
-                  className="flex w-full items-center gap-3 px-3.5 py-2.5 text-[14px] font-medium text-ink-2 transition hover:bg-amber-100"
-                >
-                  <LogOut size={17} strokeWidth={1.8} /> Log out
-                </button>
-              </div>
-            </div>
-          )}
-
-          <button
-            type="button"
-            aria-expanded={accountMenuOpen}
-            aria-haspopup="menu"
-            onClick={() => setAccountMenuOpen((o) => !o)}
-            className={cn(
-              "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-amber-100",
-              accountMenuOpen && "bg-amber-100",
-            )}
-          >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,#ffc93c,#ff9f1c)] text-sm font-bold text-white ring-4 ring-[#fde3b0]">
-              {user.first[0]}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12px] sm:text-[13.5px] font-bold leading-tight text-ink">
-                {user.name}
-              </span>
-              <span className="block truncate text-[11px] text-muted">Stay productive!</span>
-            </span>
-            <ChevronsUpDown size={15} className="shrink-0 text-muted" />
-          </button>
-        </div>
+        <SidebarAccount variant="sidebar" />
       </div>
     );
   }
@@ -257,24 +168,7 @@ function SidebarContent({
           />
         ))}
       </nav>
-      <div className="border-t border-line/70 p-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
-        <div className="rounded-2xl border border-line bg-white p-3 shadow-card">
-          <div className="flex items-center gap-3">
-            <Avatar name={user.name} size={40} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] sm:text-[15px] font-extrabold leading-tight">{user.name}</p>
-              <p className="mt-0.5 truncate text-[11px] sm:text-[12.5px] text-muted">{user.email}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-danger/30 bg-danger/10 text-[12px] sm:text-[14px] font-bold !text-danger transition active:scale-[0.98]"
-          >
-            <LogOut size={16} /> Log out
-          </button>
-        </div>
-      </div>
+      <SidebarAccount variant="drawer" />
     </div>
   );
 }
@@ -328,7 +222,8 @@ function MobileTabs({ onMore, onAdd }: { onMore: () => void; onAdd: () => void }
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { user, dbReady, logout } = useAuth();
+  const { user, dbReady } = useAuth();
+  const isAdmin = user.role === "Super Admin";
   const [open, setOpen] = useState(false);
   const [quick, setQuick] = useState(false);
   const [localFallbackItems, setLocalFallbackItems] = useState<AppNotification[]>(mockNotifications);
@@ -340,7 +235,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const items = dbReady ? notifData.notifications : localFallbackItems;
   const [bell, setBell] = useState(false);
   const [bellM, setBellM] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const desktopSearchRef = useRef<GlobalSearchHandle>(null);
+  const mobileSearchRef = useRef<GlobalSearchHandle>(null);
   const unread = items.filter((n) => n.unread).length;
   const closeBell = useCallback(() => setBell(false), []);
   const closeBellM = useCallback(() => setBellM(false), []);
@@ -383,7 +279,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       const t = e.target as HTMLElement;
       if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) {
         e.preventDefault();
-        searchRef.current?.focus();
+        const desktop = window.matchMedia("(min-width: 1024px)").matches;
+        (desktop ? desktopSearchRef : mobileSearchRef).current?.focus();
       }
     };
     window.addEventListener("keydown", h);
@@ -394,7 +291,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen max-lg:min-h-dvh lg:pl-60">
       {/* desktop sidebar */}
       <aside className="sidebar-bg fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-line/60 lg:block dark:border-r-0 dark:bg-surface">
-        <SidebarContent unread={unread} user={user} onLogout={logout} />
+        <SidebarContent unread={unread} isAdmin={isAdmin} />
       </aside>
 
       {/* mobile menu: slides in from the left, fades the backdrop, and animates out too */}
@@ -425,20 +322,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
           >
             <X size={16} />
           </button>
-          <SidebarContent unread={unread} onNavigate={() => setOpen(false)} large user={user} onLogout={logout} />
+          <SidebarContent unread={unread} onNavigate={() => setOpen(false)} large isAdmin={isAdmin} />
         </aside>
       </div>
 
-      <header className="sticky top-0 z-30 hidden items-center gap-4 bg-[color:var(--page-bg)]/80 px-8 pb-2 pt-5 backdrop-blur-md lg:flex 2xl:px-12">
-        <div className="relative max-w-xl flex-1">
-          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-2" />
-          <input
-            ref={searchRef}
-            aria-label="Search"
-            placeholder="Search tasks, notes, events..."
-            className="h-12 w-full rounded-full border border-line bg-white pl-12 pr-10 text-[13px] sm:text-[15px] shadow-card placeholder:text-muted focus:border-amber-500 focus:outline-2 focus:outline-amber-300"
-          />
-        </div>
+      <header className="sticky top-0 z-40 hidden items-center gap-4 overflow-visible bg-[color:var(--page-bg)]/80 px-8 pb-2 pt-5 backdrop-blur-md lg:flex 2xl:px-12">
+        <GlobalSearch ref={desktopSearchRef} className="max-w-xl" />
         <div className="flex-1" />
         <NotificationMenu
           items={items}
@@ -457,15 +346,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* mobile header */}
-      <header className="sticky top-0 z-20 flex items-center bg-[color:var(--page-bg)]/90 px-4 pb-2 pt-3 backdrop-blur-md lg:hidden">
-        <div className="relative mr-3 min-w-0 flex-1">
-          <Search size={19} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-2" />
-          <input
-            aria-label="Search"
-            placeholder="Search tasks, notes..."
-            className="h-12 w-full rounded-full border border-line bg-white pl-11 pr-4 text-[13px] sm:text-[15px] shadow-card placeholder:text-muted focus:border-amber-500 focus:outline-2 focus:outline-amber-300"
-          />
-        </div>
+      <header className="sticky top-0 z-40 flex items-center overflow-visible bg-[color:var(--page-bg)]/90 px-4 pb-2 pt-3 backdrop-blur-md lg:hidden">
+        <GlobalSearch ref={mobileSearchRef} compact className="mr-3" />
         <NotificationMenu
           items={items}
           open={bellM}

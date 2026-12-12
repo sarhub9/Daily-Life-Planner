@@ -13,7 +13,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
 import { TasksSkeleton } from "@/components/skeletons";
@@ -61,6 +61,24 @@ const blank = (): Task => ({
   attachments: 0,
 });
 
+function taskDueInputValue(t: Task): string {
+  if (t.dueDate) {
+    const d = new Date(t.dueDate);
+    if (!Number.isNaN(d.getTime())) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+  }
+  const d = new Date();
+  d.setDate(d.getDate() + (t.dueOffset ?? 0));
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function TaskCard({
   t,
   onToggle,
@@ -85,13 +103,14 @@ function TaskCard({
     <div
       draggable={draggable}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
+      onClick={onEdit}
       className={cn(
-        "group relative rounded-2xl border border-line bg-[var(--glass)] p-5 backdrop-blur-lg transition hover:-translate-y-px hover:border-[color:var(--amber-600)] hover:shadow-card",
+        "group relative cursor-pointer rounded-2xl border border-line bg-[var(--glass)] p-5 backdrop-blur-lg transition hover:-translate-y-px hover:border-[color:var(--amber-600)] hover:shadow-card",
         draggable && "cursor-grab active:cursor-grabbing",
       )}
     >
       <div className="flex items-start gap-4">
-        <div className="pt-0.5">
+        <div className="pt-0.5" onClick={(e) => e.stopPropagation()}>
           <Check checked={done} onChange={onToggle} label={`Complete ${t.title}`} />
         </div>
         <div className="min-w-0 flex-1">
@@ -152,8 +171,12 @@ function TaskCard({
             )}
             {t.subtasks.length > 0 && (
               <button
-                onClick={() => setOpen((o) => !o)}
-                className="flex items-center gap-1 font-semibold text-ink-2 hover:text-ink"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen((o) => !o);
+                }}
+                className="flex cursor-pointer items-center gap-1 font-semibold text-ink-2 hover:text-ink"
               >
                 <ChevronDown
                   size={16}
@@ -182,7 +205,10 @@ function TaskCard({
             </ul>
           )}
         </div>
-        <div className="absolute bottom-3 right-3 flex gap-1 rounded-full bg-[color:var(--cream)]/80 p-0.5 opacity-0 backdrop-blur-lg transition group-hover:opacity-100 focus-within:opacity-100">
+        <div
+          className="absolute bottom-3 right-3 flex gap-1 rounded-full bg-[color:var(--cream)]/80 p-0.5 opacity-0 backdrop-blur-lg transition group-hover:opacity-100 focus-within:opacity-100"
+          onClick={(e) => e.stopPropagation()}
+        >
           <IconButton label="Edit" className="size-7" onClick={onEdit}>
             <Pencil size={16} />
           </IconButton>
@@ -214,14 +240,27 @@ function Tasks() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
 
+  useEffect(() => {
+    const initialQ = new URLSearchParams(window.location.search).get("q");
+    if (initialQ) setQ(initialQ);
+  }, []);
+
+  const allCategories = useMemo(() => {
+    const set = new Set(categories);
+    for (const t of tasks) {
+      if (t.category?.trim()) set.add(t.category.trim());
+    }
+    return Array.from(set);
+  }, [tasks]);
+
   const filtered = useMemo(
     () =>
       tasks.filter(
         (t) =>
           (prio === "all" || t.priority === prio) &&
-          (cat === "all" || t.category === cat) &&
+          (cat === "all" || (t.category ?? "").trim().toLowerCase() === cat.trim().toLowerCase()) &&
           (!q ||
-            (t.title + t.tags.join(" ")).toLowerCase().includes(q.toLowerCase())),
+            (t.title + " " + t.category + " " + t.tags.join(" ")).toLowerCase().includes(q.toLowerCase())),
       ),
     [tasks, q, prio, cat],
   );
@@ -427,8 +466,8 @@ function Tasks() {
           className="w-auto rounded-full"
         >
           <option value="all">All categories</option>
-          {categories.map((c) => (
-            <option key={c}>{c}</option>
+          {allCategories.map((c) => (
+            <option key={c} value={c}>{c}</option>
           ))}
         </Select>
       </div>
@@ -552,10 +591,33 @@ function Tasks() {
                   value={editing.category}
                   onChange={(e) => setEditing({ ...editing, category: e.target.value })}
                 >
-                  {categories.map((c) => (
-                    <option key={c}>{c}</option>
+                  {allCategories.map((c) => (
+                    <option key={c} value={c}>{c}</option>
                   ))}
                 </Select>
+              </Field>
+              <Field label="Due date">
+                <Input
+                  type="date"
+                  value={taskDueInputValue(editing)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) {
+                      setEditing({ ...editing, dueDate: null, dueOffset: 0 });
+                      return;
+                    }
+                    const target = new Date(`${val}T17:00:00`);
+                    const now = new Date();
+                    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+                    const targetStart = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+                    const offset = Math.round((targetStart - todayStart) / 86_400_000);
+                    setEditing({
+                      ...editing,
+                      dueDate: target.toISOString(),
+                      dueOffset: offset,
+                    });
+                  }}
+                />
               </Field>
               <Field label="Status">
                 <Select

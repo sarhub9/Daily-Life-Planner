@@ -160,6 +160,11 @@ export default function NotificationsPage() {
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <Card className="p-7 lg:col-span-3">
           <SectionTitle title={`Inbox${unread ? ` · ${unread} new` : ""}`} />
+          {items.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted">
+              You&apos;re all caught up — no notifications right now.
+            </p>
+          ) : (
           <ul className="space-y-2.5">
             {items.map((n) => {
               const Icon = kindIcon[n.kind];
@@ -195,6 +200,7 @@ export default function NotificationsPage() {
               );
             })}
           </ul>
+          )}
           {snooze && (
             <p className="mt-4 rounded-2xl bg-success/10 px-4 py-2.5 text-xs font-semibold text-success">
               Reminder snoozed. You&apos;ll be notified again soon.

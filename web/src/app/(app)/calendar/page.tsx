@@ -8,8 +8,9 @@ import {
   Plus,
   Repeat,
   Timer,
+  Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
 import { CalendarSkeleton } from "@/components/skeletons";
@@ -51,7 +52,7 @@ const typeStyle: Record<CalendarEvent["type"], { bg: string; bar: string; label:
   block: { bg: "bg-[linear-gradient(135deg,#f1eeea,#e0dad1)] text-[#1d1a16] [&_p]:text-[#2f2a23]", bar: "#8a8174", label: "Time block" },
 };
 
-const HOURS = Array.from({ length: 15 }, (_, i) => i + 6); // 6 AM → 8 PM
+const HOURS = Array.from({ length: 24 }, (_, i) => i); // 12 AM → 11 PM
 const ROW = 56;
 
 function conflicts(list: CalendarEvent[]) {
@@ -96,27 +97,32 @@ function EventBlock({
   lane,
   lanes,
   onDragStart,
+  onClick,
 }: {
   e: CalendarEvent;
   clash: boolean;
   lane: number;
   lanes: number;
   onDragStart: (ev: React.DragEvent) => void;
+  onClick: () => void;
 }) {
   const s = typeStyle[e.type];
-  const compact = (e.end - e.start) * ROW < 45;
+  const clampedStart = Math.max(e.start, 0);
+  const clampedEnd = Math.min(e.end, 24);
+  const compact = (clampedEnd - clampedStart) * ROW < 45;
   return (
     <div
       draggable
       onDragStart={onDragStart}
+      onClick={onClick}
       className={cn(
-        "ui-event absolute cursor-grab overflow-hidden rounded-xl border-l-4 px-2 py-1 text-[13px] sm:text-[15px] shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-card active:cursor-grabbing",
+        "ui-event absolute cursor-pointer overflow-hidden rounded-xl border-l-4 px-2 py-1 text-[13px] sm:text-[15px] shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-card active:cursor-grabbing",
         s.bg,
         clash && "ring-2 ring-danger/60",
       )}
       style={{
-        top: (e.start - 6) * ROW + 2,
-        height: Math.max((e.end - e.start) * ROW - 4, 22),
+        top: clampedStart * ROW + 2,
+        height: Math.max((clampedEnd - clampedStart) * ROW - 4, 22),
         left: `calc(${(lane / lanes) * 100}% + 3px)`,
         width: `calc(${100 / lanes}% - 6px)`,
         borderColor: s.bar,
@@ -147,11 +153,44 @@ function Calendar() {
     dbReady,
     dbReady ? { events: [] } : { events: fallbackEvents },
   );
-  const events = dbReady ? data.events : fallbackEvents;
+  const allEvents = dbReady ? data.events : fallbackEvents;
+  const [searchQ, setSearchQ] = useState("");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) setSearchQ(q);
+  }, []);
+  const events = useMemo(
+    () =>
+      !searchQ
+        ? allEvents
+        : allEvents.filter((e) => e.title.toLowerCase().includes(searchQ.toLowerCase())),
+    [allEvents, searchQ],
+  );
   const [view, setView] = useState<View>("week");
   const [cursor, setCursor] = useState(0); // day offset from today
   const [dialog, setDialog] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ title: "", day: 0, start: 9, end: 10, type: "meeting" as CalendarEvent["type"] });
+
+  const openNew = () => {
+    setEditingId(null);
+    setDraft({ title: "", day: 0, start: 9, end: 10, type: "meeting" });
+    setDialog(true);
+  };
+
+  const openEdit = (ev: CalendarEvent) => {
+    setEditingId(ev.id);
+    const startH = Math.max(0, Math.min(23, Math.floor(ev.start)));
+    const endH = Math.max(startH + 1, Math.min(24, Math.ceil(ev.end)));
+    setDraft({
+      title: ev.title,
+      day: ev.dayOffset,
+      start: startH,
+      end: endH,
+      type: ev.type,
+    });
+    setDialog(true);
+  };
 
   const today = startOfDay(new Date());
   const focusDate = addDays(today, cursor);
@@ -213,8 +252,46 @@ function Calendar() {
     return `in ${Math.round(mins / 1440)} days`;
   })();
 
-  const add = async () => {
-    if (!draft.title.trim()) return;
+  const saveEvent = async () => {
+    if (!draft.title.trim() || draft.end <= draft.start) return;
+    if (editingId) {
+      if (dbReady) {
+        const res = await apiFetch<{ event: CalendarEvent }>(`/api/events/${editingId}`, {
+          method: "PATCH",
+          json: {
+            title: draft.title,
+            dayOffset: draft.day,
+            start: draft.start,
+            end: draft.end,
+            type: draft.type,
+          },
+        }).catch(() => null);
+        if (res?.event) {
+          mutateCache<{ events: CalendarEvent[] }>("/api/events", (prev) => ({
+            events: prev.events.map((e) => (e.id === editingId ? res.event : e)),
+          }));
+          mutateCache<{ events: CalendarEvent[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            events: prev.events.map((e) => (e.id === editingId ? res.event : e)),
+          }));
+          invalidateCache("/api/analytics");
+        }
+        setDialog(false);
+        setEditingId(null);
+        return;
+      }
+      setFallbackEvents((es) =>
+        es.map((e) =>
+          e.id === editingId
+            ? { ...e, title: draft.title, dayOffset: draft.day, start: draft.start, end: draft.end, type: draft.type }
+            : e,
+        ),
+      );
+      setDialog(false);
+      setEditingId(null);
+      return;
+    }
+
     if (dbReady) {
       const res = await apiFetch<{ event: CalendarEvent }>("/api/events", {
         method: "POST",
@@ -249,6 +326,31 @@ function Calendar() {
     setDraft({ title: "", day: 0, start: 9, end: 10, type: "meeting" });
   };
 
+  const deleteEvent = async () => {
+    if (!editingId) return;
+    const id = editingId;
+    setDialog(false);
+    setEditingId(null);
+    if (!dbReady) {
+      setFallbackEvents((es) => es.filter((e) => e.id !== id));
+      return;
+    }
+    mutateCache<{ events: CalendarEvent[] }>("/api/events", (prev) => ({
+      events: prev.events.filter((e) => e.id !== id),
+    }));
+    mutateCache<{ events: CalendarEvent[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      events: prev.events.filter((e) => e.id !== id),
+    }));
+    try {
+      await apiFetch(`/api/events/${id}`, { method: "DELETE" });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/events", true);
+      void revalidateKey("/api/dashboard", true);
+    }
+  };
+
   // month grid
   const monthStart = new Date(focusDate.getFullYear(), focusDate.getMonth(), 1);
   const gridStart = startOfWeek(monthStart);
@@ -268,12 +370,9 @@ function Calendar() {
         title="Calendar"
         description="Drag events to reschedule. Overlapping events are flagged automatically."
         actions={
-          <>
-            <Button variant="outline">Sync Google / Outlook</Button>
-            <Button onClick={() => setDialog(true)}>
-              <Plus size={20} /> New event
-            </Button>
-          </>
+          <Button onClick={openNew}>
+            <Plus size={20} /> New event
+          </Button>
         }
       />
 
@@ -397,8 +496,8 @@ function Calendar() {
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();
-                        const hour = Math.round(((e.clientY - rect.top) / ROW + 6) * 2) / 2;
-                        onDrop(e, d, Math.min(Math.max(hour, 6), 19));
+                        const hour = Math.round(((e.clientY - rect.top) / ROW) * 2) / 2;
+                        onDrop(e, d, Math.min(Math.max(hour, 0), 23));
                       }}
                     >
                       {HOURS.map((h) => (
@@ -415,13 +514,14 @@ function Calendar() {
                             lanes={lanes.get(e.id)!.lanes}
                             clash={clash.has(e.id)}
                             onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
+                            onClick={() => openEdit(e)}
                           />
                         ));
                       })()}
-                      {d === 0 && nowHour >= 6 && nowHour <= 21 && (
+                      {d === 0 && nowHour >= 0 && nowHour <= 24 && (
                         <div
                           className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
-                          style={{ top: (nowHour - 6) * ROW }}
+                          style={{ top: nowHour * ROW }}
                         >
                           <span className="-ml-1 size-2.5 rounded-full bg-danger" />
                           <span className="h-px flex-1 bg-danger" />
@@ -464,7 +564,8 @@ function Calendar() {
                             key={e.id}
                             draggable
                             onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
-                            className={cn("cursor-grab truncate rounded-md px-1.5 py-0.5 text-[13px] sm:text-[15px] font-semibold", typeStyle[e.type].bg)}
+                            onClick={() => openEdit(e)}
+                            className={cn("cursor-pointer truncate rounded-md px-1.5 py-0.5 text-[13px] sm:text-[15px] font-semibold", typeStyle[e.type].bg)}
                           >
                             {e.title}
                           </div>
@@ -500,7 +601,12 @@ function Calendar() {
                     <div className="flex-1 space-y-2">
                       {list.length === 0 && <p className="py-2 text-sm text-muted">No events</p>}
                       {list.map((e) => (
-                        <div key={e.id} className={cn("flex items-center gap-4 rounded-2xl border-l-4 p-3", typeStyle[e.type].bg)} style={{ borderColor: typeStyle[e.type].bar }}>
+                        <div
+                          key={e.id}
+                          onClick={() => openEdit(e)}
+                          className={cn("flex cursor-pointer items-center gap-4 rounded-2xl border-l-4 p-3 transition hover:shadow-card", typeStyle[e.type].bg)}
+                          style={{ borderColor: typeStyle[e.type].bar }}
+                        >
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-bold">{e.title}</p>
                             <p className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
@@ -530,11 +636,18 @@ function Calendar() {
       <Modal
         open={dialog}
         onClose={() => setDialog(false)}
-        title="New event"
+        title={editingId ? "Edit event" : "New event"}
         footer={
           <>
+            {editingId && (
+              <Button variant="danger" onClick={deleteEvent} className="mr-auto">
+                <Trash2 size={16} /> Delete
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => setDialog(false)}>Cancel</Button>
-            <Button onClick={add} disabled={!draft.title.trim()}>Add event</Button>
+            <Button onClick={saveEvent} disabled={!draft.title.trim() || draft.end <= draft.start}>
+              {editingId ? "Save changes" : "Add event"}
+            </Button>
           </>
         }
       >
@@ -560,16 +673,31 @@ function Calendar() {
               </Select>
             </Field>
             <Field label="Start">
-              <Select value={draft.start} onChange={(e) => setDraft({ ...draft, start: Number(e.target.value) })}>
+              <Select
+                value={draft.start}
+                onChange={(e) => {
+                  const nextStart = Number(e.target.value);
+                  setDraft({
+                    ...draft,
+                    start: nextStart,
+                    end: draft.end <= nextStart ? Math.min(24, nextStart + 1) : draft.end,
+                  });
+                }}
+              >
                 {HOURS.map((h) => <option key={h} value={h}>{fmtHour(h)}</option>)}
               </Select>
             </Field>
             <Field label="End">
               <Select value={draft.end} onChange={(e) => setDraft({ ...draft, end: Number(e.target.value) })}>
-                {HOURS.map((h) => <option key={h} value={h + 1}>{fmtHour(h + 1)}</option>)}
+                {HOURS.filter((h) => h + 1 > draft.start).map((h) => (
+                  <option key={h} value={h + 1}>{fmtHour(h + 1)}</option>
+                ))}
               </Select>
             </Field>
           </div>
+          {draft.end <= draft.start && (
+            <p className="text-xs font-semibold text-danger">End time must be after start time.</p>
+          )}
         </div>
       </Modal>
     </>

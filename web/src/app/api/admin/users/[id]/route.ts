@@ -1,5 +1,7 @@
+import { clerkClient } from "@clerk/nextjs/server";
 import { z } from "zod";
 import { requireSuperAdmin } from "@/lib/server/auth";
+import { syncClerkPublicMetadata } from "@/lib/server/clerk-app-user";
 import { ApiError, corsOptions, handleApiError, jsonOk, parseBody } from "@/lib/server/http";
 import { formatRelativeTime, roleFromUi, roleToUi } from "@/lib/server/mappers";
 import { prisma } from "@/lib/server/prisma";
@@ -78,11 +80,16 @@ export async function PATCH(
       },
     });
 
-    if (nextStatus === "SUSPENDED") {
-      await prisma.session.updateMany({
-        where: { userId: id, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
+    if (updated.clerkUserId) {
+      await syncClerkPublicMetadata(updated.clerkUserId, updated);
+      if (nextStatus === "SUSPENDED") {
+        const client = await clerkClient();
+        const { data: sessions } = await client.sessions.getSessionList({
+          userId: updated.clerkUserId,
+          status: "active",
+        });
+        await Promise.all(sessions.map((s) => client.sessions.revokeSession(s.id)));
+      }
     }
 
     for (const action of actions) {
@@ -137,12 +144,16 @@ export async function DELETE(
       throw new ApiError("Only the primary Super Admin can delete a Super Admin account", 403);
     }
 
+    if (target.clerkUserId) {
+      const client = await clerkClient();
+      await client.users.deleteUser(target.clerkUserId).catch(() => undefined);
+    }
+
     await prisma.$transaction([
-      prisma.session.updateMany({
-        where: { userId: id, revokedAt: null },
-        data: { revokedAt: new Date() },
+      prisma.user.update({
+        where: { id },
+        data: { deletedAt: new Date(), clerkUserId: null },
       }),
-      prisma.user.delete({ where: { id } }),
       prisma.auditLog.create({
         data: {
           actorId: actor.id,

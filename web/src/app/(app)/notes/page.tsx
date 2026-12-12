@@ -13,9 +13,10 @@ import {
   Pin,
   Plus,
   Search,
+  Trash2,
   Underline,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { NotesSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
@@ -91,8 +92,17 @@ export default function NotesPage() {
   const [activeId, setActiveId] = useState<string>(() => (dbReady ? "" : seed[0].id));
   // phones show either the list or the editor, never both stacked
   const [editing, setEditing] = useState(false);
+  const [creating, setCreating] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initialQ = params.get("q");
+    if (initialQ) setQ(initialQ);
+    const noteId = params.get("id");
+    if (noteId) setActiveId(noteId);
+  }, []);
 
   const allTags = useMemo(
     () => Array.from(new Set(notes.flatMap((n) => n.tags))).sort(),
@@ -111,7 +121,7 @@ export default function NotesPage() {
   const active = notes.find((n) => n.id === activeId) ?? filtered[0];
 
   const update = (patch: Partial<Note>) => {
-    if (!active) return;
+    if (!active || creating) return;
     const id = active.id;
     if (!dbReady) {
       setFallbackNotes((ns) => ns.map((n) => (n.id === id ? { ...n, ...patch } : n)));
@@ -130,6 +140,9 @@ export default function NotesPage() {
   };
 
   const create = async (kind: Note["kind"]) => {
+    if (creating) return;
+    setCreating(true);
+    setActiveId("");
     const payload = {
       title: kind === "journal" ? "Today's reflection" : "Untitled note",
       body: "",
@@ -139,18 +152,21 @@ export default function NotesPage() {
       mood: kind === "journal" ? (3 as const) : undefined,
     };
     if (dbReady) {
-      const res = await apiFetch<{ note: Note }>("/api/notes", {
-        method: "POST",
-        json: payload,
-      }).catch(() => null);
-      if (res?.note) {
-        mutateCache<NotesPayload>("/api/notes", (prev) => ({
-          ...prev,
-          notes: [res.note, ...prev.notes],
-        }));
-        setActiveId(res.note.id);
-        setEditing(true);
-        return;
+      try {
+        const res = await apiFetch<{ note: Note }>("/api/notes", {
+          method: "POST",
+          json: payload,
+        }).catch(() => null);
+        if (res?.note) {
+          mutateCache<NotesPayload>("/api/notes", (prev) => ({
+            ...prev,
+            notes: [res.note, ...prev.notes],
+          }));
+          setActiveId(res.note.id);
+          setEditing(true);
+        }
+      } finally {
+        setCreating(false);
       }
       return;
     }
@@ -163,6 +179,31 @@ export default function NotesPage() {
     setFallbackNotes((ns) => [n, ...ns]);
     setActiveId(n.id);
     setEditing(true);
+    setCreating(false);
+  };
+
+  const removeNote = async (id: string) => {
+    if (!dbReady) {
+      setFallbackNotes((ns) => ns.filter((n) => n.id !== id));
+      if (activeId === id) {
+        setActiveId("");
+        setEditing(false);
+      }
+      return;
+    }
+    mutateCache<NotesPayload>("/api/notes", (prev) => ({
+      ...prev,
+      notes: prev.notes.filter((n) => n.id !== id),
+    }));
+    if (activeId === id) {
+      setActiveId("");
+      setEditing(false);
+    }
+    try {
+      await apiFetch(`/api/notes/${id}`, { method: "DELETE" });
+    } catch {
+      void revalidateKey("/api/notes", true);
+    }
   };
 
   const cmd = (c: string) => {
@@ -339,6 +380,13 @@ export default function NotesPage() {
                 className={active.pinned ? "border-[color:var(--amber-600)] text-[color:var(--amber-600)]" : ""}
               >
                 <Pin size={19} />
+              </IconButton>
+              <IconButton
+                label="Delete note"
+                onClick={() => removeNote(active.id)}
+                className="text-danger hover:bg-danger/10"
+              >
+                <Trash2 size={19} />
               </IconButton>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">

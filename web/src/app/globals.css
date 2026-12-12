@@ -115,6 +115,10 @@ select {
   appearance: none;
 }
 
+select::picker-icon {
+  display: none;
+}
+
 .gradient-amber {
   background: linear-gradient(135deg, #ffefd0 0%, #fddca0 100%);
   color: #14110c;
@@ -367,4 +371,33 @@ select {
 .splash-bar { animation: splash-bar 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .splash-logo, .splash-ring, .splash-spin, .splash-text, .splash-bar { animation: none; }
+}
+
+/* Clerk auth: single panel on the right (no outer wrapper card) */
+.clerk-auth-panel .cl-rootBox,
+.clerk-auth-panel .cl-cardBox {
+  width: 100% !important;
+  max-width: 520px !important;
+}
+.clerk-auth-panel .cl-card {
+  width: 100% !important;
+  max-width: 520px !important;
+  min-height: unset !important;
+  height: auto !important;
+}
+
+/* Account page: centered in main column (not viewport-offset modal) */
+.clerk-account-page .cl-rootBox,
+.clerk-account-page .cl-cardBox {
+  width: 100%;
+  max-width: 56rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+.clerk-account-page .cl-card {
+  width: 100% !important;
+  max-width: 56rem !important;
+  margin: 0 auto;
+  box-shadow: 0 30px 80px -30px rgba(180, 110, 20, 0.18);
+  border-radius: 1.5rem;
 }

@@ -8,15 +8,15 @@ export async function OPTIONS() {
 
 export async function GET(req: Request) {
   try {
-    const { user, session } = await requireAuth(req);
+    const { user, clerkUserId } = await requireAuth(req);
     return jsonOk({
       user: serializeUser(user),
       session: {
-        id: session.id,
-        deviceName: session.deviceName,
-        platform: session.platform,
-        lastActiveAt: session.lastActiveAt.toISOString(),
-        expiresAt: session.expiresAt.toISOString(),
+        id: `clerk:${clerkUserId}`,
+        deviceName: "Clerk session",
+        platform: "WEB",
+        lastActiveAt: user.lastActiveAt.toISOString(),
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
       },
     });
   } catch (err) {

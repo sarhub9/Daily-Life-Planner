@@ -1,7 +1,7 @@
+import { clerkClient } from "@clerk/nextjs/server";
 import { requireAuth } from "@/lib/server/auth";
 import { corsOptions, handleApiError, jsonOk } from "@/lib/server/http";
 import { formatRelativeTime } from "@/lib/server/mappers";
-import { prisma } from "@/lib/server/prisma";
 
 export async function OPTIONS() {
   return corsOptions();
@@ -9,22 +9,25 @@ export async function OPTIONS() {
 
 export async function GET(req: Request) {
   try {
-    const { user, session } = await requireAuth(req);
-    const sessions = await prisma.session.findMany({
-      where: { userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } },
-      orderBy: { lastActiveAt: "desc" },
-    });
+    const { clerkUserId } = await requireAuth(req);
+    const client = await clerkClient();
+    const { data } = await client.sessions.getSessionList({ userId: clerkUserId, status: "active" });
 
-    return jsonOk({
-      sessions: sessions.map((s) => ({
-        id: s.id,
-        device: s.deviceName,
-        platform: s.platform.toLowerCase(),
-        place: s.location || s.ipAddress || "Unknown location",
-        last: s.id === session.id ? "Active now" : formatRelativeTime(s.lastActiveAt),
-        current: s.id === session.id,
-      })),
-    });
+    const sessions = data.map((s) => ({
+      id: s.id,
+      device: "Clerk session",
+      platform: "web",
+      place: "—",
+      last: formatRelativeTime(new Date(s.lastActiveAt)),
+      current: false,
+    }));
+
+    if (sessions[0]) {
+      sessions[0].current = true;
+      sessions[0].last = "Active now";
+    }
+
+    return jsonOk({ sessions });
   } catch (err) {
     return handleApiError(err);
   }
