@@ -398,8 +398,12 @@ select::picker-icon {
   background: transparent !important;
   box-shadow: none !important;
 }
+.clerk-auth-panel .cl-formButtonPrimary {
+  background: linear-gradient(90deg, #ffb62e, #ff8a05) !important;
+  background-image: linear-gradient(90deg, #ffb62e, #ff8a05) !important;
+}
+.clerk-auth-panel .cl-formButtonPrimary:hover { filter: brightness(1.05); }
 @media (max-width: 480px) {
-  .clerk-auth-panel .cl-socialButtonsBlockButton { height: 2.75rem; }
   .clerk-auth-panel .cl-formFieldInput { font-size: 16px; } /* avoid iOS zoom on focus */
 }
 

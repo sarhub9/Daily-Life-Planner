@@ -42,6 +42,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           signUpUrl="/sign-up"
           signInFallbackRedirectUrl="/dashboard"
           signUpFallbackRedirectUrl="/dashboard"
+          localization={{
+            dividerText: "or continue with",
+            signIn: {
+              start: {
+                title: "Welcome Back!",
+                subtitle: "Sign in to continue to your planner",
+              },
+            },
+          }}
         >
           <Splash />
           {children}
