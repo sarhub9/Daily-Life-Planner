@@ -180,21 +180,25 @@ export function AuthStage({
 
           <Illustration />
 
-          <div
-            className="absolute"
-            style={{ left: designCardLeft, top: designCardTop, width: barePanel ? designCardW : undefined }}
-          >
-            {barePanel ? children : (
+          {!barePanel && (
+            <div className="absolute" style={{ left: designCardLeft, top: designCardTop }}>
               <Card width={designCardW} minHeight={panelSize === "large" ? 900 : 843}>
                 {children}
               </Card>
-            )}
-          </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Bare panel (Clerk): real, unscaled right column so the form stays full-size and scrolls on short screens */}
+      {size.w > 0 && wide && barePanel && (
+        <div className="absolute inset-y-0 right-0 w-[48%] overflow-y-auto">
+          <div className="flex min-h-full items-center justify-center px-6 py-8">{children}</div>
         </div>
       )}
 
       {size.w > 0 && !wide && (
-        <div className="relative flex min-h-full flex-col items-center overflow-hidden px-4 pb-8 pt-8">
+        <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-4 py-8">
           <div className="pointer-events-none absolute -left-24 -top-24 size-64 rounded-full bg-[#fde8c4]" />
           <div className="pointer-events-none absolute -right-28 top-40 size-60 rounded-full bg-[#fdeed4]" />
           <div className="relative mb-6 flex flex-col items-center text-center">
