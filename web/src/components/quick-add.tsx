@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { invalidateCache, mutateCache } from "@/lib/data-cache";
 import type { AppNotification, CalendarEvent, Note, Task } from "@/lib/types";
+import { calendarDateKey, localDateTimeInZoneToUtc, resolveTimeZone } from "@/lib/server/timezone";
 import { useAuth } from "./auth-provider";
 import { Button, cn, Field, Input, Modal, Select } from "./ui";
 
@@ -22,7 +23,7 @@ export function QuickAdd({
   open: boolean;
   onClose: () => void;
 }) {
-  const { dbReady } = useAuth();
+  const { dbReady, user } = useAuth();
   const [kind, setKind] = useState<(typeof kinds)[number]["id"]>("task");
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
@@ -67,13 +68,19 @@ export function QuickAdd({
         }
         invalidateCache("/api/analytics", "/api/notes");
       } else if (kind === "event") {
-        const base = eventDate || new Date().toISOString().slice(0, 10);
+        // Build the instant in the user's profile timezone so the calendar (which renders in that zone) shows the chosen time.
+        const tz = resolveTimeZone(user?.timezone);
+        const base = eventDate || calendarDateKey(new Date(), tz);
+        const toInstant = (hhmm: string) => {
+          const [h, m] = hhmm.split(":").map(Number);
+          return localDateTimeInZoneToUtc(base, h || 0, m || 0, tz).toISOString();
+        };
         const res = await apiFetch<{ event: CalendarEvent }>("/api/events", {
           method: "POST",
           json: {
             title: title.trim(),
-            startAt: new Date(`${base}T${startTime}:00`).toISOString(),
-            endAt: new Date(`${base}T${endTime}:00`).toISOString(),
+            startAt: toInstant(startTime),
+            endAt: toInstant(endTime),
             type: "meeting",
           },
         });

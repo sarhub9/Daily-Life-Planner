@@ -28,6 +28,7 @@ import { apiFetch } from "@/lib/api-client";
 import { mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import { notifications as mockNotifications } from "@/lib/mock";
 import type { AppNotification } from "@/lib/types";
+import { useVisibleNotifications } from "@/lib/notifications";
 import { cn } from "./ui";
 import { NotificationMenu } from "./notification-menu";
 import { GlobalSearch, type GlobalSearchHandle } from "./global-search";
@@ -232,7 +233,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     dbReady,
     dbReady ? { notifications: [] } : { notifications: localFallbackItems },
   );
-  const items = dbReady ? notifData.notifications : localFallbackItems;
+  const rawItems = dbReady ? notifData.notifications : localFallbackItems;
+  const items = useVisibleNotifications(rawItems);
   const [bell, setBell] = useState(false);
   const [bellM, setBellM] = useState(false);
   const desktopSearchRef = useRef<GlobalSearchHandle>(null);

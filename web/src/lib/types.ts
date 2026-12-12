@@ -118,6 +118,8 @@ export interface AppNotification {
   time: string;
   kind: "reminder" | "task" | "habit" | "system";
   unread: boolean;
+  snoozedUntil?: string | null;
+  scheduledFor?: string | null;
 }
 
 export interface AdminUser {

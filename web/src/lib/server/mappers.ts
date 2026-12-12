@@ -196,6 +196,7 @@ export function serializeNotification(n: AppNotification) {
     kind: n.kind.toLowerCase() as "reminder" | "task" | "habit" | "system",
     unread: n.unread,
     snoozedUntil: n.snoozedUntil ? n.snoozedUntil.toISOString() : null,
+    scheduledFor: n.scheduledFor ? n.scheduledFor.toISOString() : null,
     createdAt: n.createdAt.toISOString(),
   };
 }

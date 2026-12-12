@@ -36,10 +36,29 @@ export async function PATCH(
       where: { id },
       data: {
         ...(body.unread !== undefined ? { unread: body.unread } : {}),
-        ...(snoozedUntil !== undefined ? { snoozedUntil } : {}),
+        // A snoozed reminder comes back as unread when the snooze ends.
+        ...(snoozedUntil !== undefined ? { snoozedUntil, unread: true } : {}),
       },
     });
     return jsonOk({ notification: serializeNotification(updated) });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function DELETE(
+  req: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { user } = await requireAuth(req);
+    const { id } = await context.params;
+    const res = await prisma.appNotification.updateMany({
+      where: { id, userId: user.id, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
+    if (res.count === 0) throw new ApiError("Notification not found", 404);
+    return jsonOk({ ok: true });
   } catch (err) {
     return handleApiError(err);
   }

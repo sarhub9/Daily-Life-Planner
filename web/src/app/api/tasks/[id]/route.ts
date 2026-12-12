@@ -24,6 +24,28 @@ const patchTaskSchema = z.object({
     .optional(),
 });
 
+/** Next due date for a repeat rule, or null if the rule is unknown. */
+function nextDueDate(from: Date, rule: string): Date | null {
+  const d = new Date(from);
+  switch (rule) {
+    case "Every day":
+      d.setDate(d.getDate() + 1);
+      return d;
+    case "Every weekday":
+      do d.setDate(d.getDate() + 1);
+      while (d.getDay() === 0 || d.getDay() === 6);
+      return d;
+    case "Every week":
+      d.setDate(d.getDate() + 7);
+      return d;
+    case "Every month":
+      d.setMonth(d.getMonth() + 1);
+      return d;
+    default:
+      return null;
+  }
+}
+
 export async function OPTIONS() {
   return corsOptions();
 }
@@ -98,7 +120,42 @@ export async function PATCH(
       });
     });
 
-    return jsonOk({ task: serializeTask(updated) });
+    // Repeating task just completed -> create the next occurrence.
+    let nextTask: ReturnType<typeof serializeTask> | undefined;
+    if (nextStatus === "DONE" && existing.status !== "DONE" && updated.recurring) {
+      const base = updated.dueDate && updated.dueDate.getTime() > 0 ? updated.dueDate : new Date();
+      let due = nextDueDate(base, updated.recurring);
+      // Skip occurrences already in the past so the next one is always upcoming.
+      while (due && due.getTime() < Date.now() - 86_400_000) due = nextDueDate(due, updated.recurring);
+      if (due) {
+        const created = await prisma.task.create({
+          data: {
+            userId: user.id,
+            title: updated.title,
+            description: updated.description,
+            priority: updated.priority,
+            status: "TODO",
+            category: updated.category,
+            tags: updated.tags,
+            dueDate: due,
+            recurring: updated.recurring,
+            attachments: 0,
+            attachmentUrls: [],
+            position: updated.position,
+            subtasks: {
+              create: updated.subtasks
+                .slice()
+                .sort((a, b) => a.position - b.position)
+                .map((s, idx) => ({ title: s.title, done: false, position: idx })),
+            },
+          },
+          include: { subtasks: true },
+        });
+        nextTask = serializeTask(created);
+      }
+    }
+
+    return jsonOk({ task: serializeTask(updated), ...(nextTask ? { nextTask } : {}) });
   } catch (err) {
     return handleApiError(err);
   }

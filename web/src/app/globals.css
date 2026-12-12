@@ -407,18 +407,71 @@ select::picker-icon {
   .clerk-auth-panel .cl-formFieldInput { font-size: 16px; } /* avoid iOS zoom on focus */
 }
 
-/* Account page: centered in main column (not viewport-offset modal) */
+/* Account page (Clerk UserProfile): fluid width, natural height, page scrolls */
+.clerk-account-page { min-width: 0; }
 .clerk-account-page .cl-rootBox,
 .clerk-account-page .cl-cardBox {
-  width: 100%;
-  max-width: 56rem;
+  width: 100% !important;
+  max-width: 64rem !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: min(38rem, calc(100dvh - 9rem));
+  max-height: none !important;
   margin-left: auto;
   margin-right: auto;
 }
+.clerk-account-page .cl-cardBox {
+  border-radius: 1.5rem;
+  overflow: hidden;
+  box-shadow: 0 30px 80px -30px rgba(180, 110, 20, 0.18);
+}
 .clerk-account-page .cl-card {
   width: 100% !important;
-  max-width: 56rem !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: inherit;
   margin: 0 auto;
-  box-shadow: 0 30px 80px -30px rgba(180, 110, 20, 0.18);
-  border-radius: 1.5rem;
+  box-shadow: none;
+  border-radius: 0;
 }
+.clerk-account-page .cl-scrollBox,
+.clerk-account-page .cl-pageScrollBox {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+.clerk-account-page .cl-navbar { min-width: 0; }
+@media (max-width: 767px) {
+  .clerk-account-page .cl-cardBox { border-radius: 1.25rem; }
+  .clerk-account-page .cl-pageScrollBox { padding: 1.25rem 1rem !important; }
+  .clerk-account-page .cl-formFieldInput { font-size: 16px; }
+}
+
+/* Everything clickable shows the pointer cursor */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"],
+[role="menuitem"],
+[role="option"],
+summary,
+select:not(:disabled),
+label[for],
+a[href],
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+input[type="date"]:not(:disabled),
+input[type="datetime-local"]:not(:disabled),
+input[type="time"]:not(:disabled),
+input[type="month"]:not(:disabled),
+input[type="color"]:not(:disabled),
+input[type="file"]:not(:disabled),
+input[type="range"]:not(:disabled) {
+  cursor: pointer;
+}
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+button:disabled,
+[aria-disabled="true"] { cursor: not-allowed; }

@@ -3,6 +3,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { Dancing_Script, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Splash } from "@/components/splash";
+import { PickerOpener } from "@/components/picker-opener";
 
 const script = Dancing_Script({
   variable: "--font-dancing",
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         >
           <Splash />
+          <PickerOpener />
           {children}
         </ClerkProvider>
       </body>

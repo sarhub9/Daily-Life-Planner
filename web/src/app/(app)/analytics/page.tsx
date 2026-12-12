@@ -391,6 +391,7 @@ export default function AnalyticsPage() {
           </div>
         </Card>
 
+        {habits.length > 0 && (
         <Card className="p-7 lg:col-span-2">
           <SectionTitle num="Reports" title="Weekly & monthly summaries" />
           <ul className="space-y-4">
@@ -437,6 +438,7 @@ export default function AnalyticsPage() {
             ))}
           </ul>
         </Card>
+        )}
       </div>
       </>
       )}

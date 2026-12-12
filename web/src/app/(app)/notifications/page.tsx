@@ -11,8 +11,9 @@ import {
   Mail,
   Moon,
   Smartphone,
+  X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { NotificationsSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
@@ -28,6 +29,7 @@ import {
   Select,
   Toggle,
 } from "@/components/ui";
+import { useVisibleNotifications } from "@/lib/notifications";
 import { notifications as seed } from "@/lib/mock";
 import type { AppNotification } from "@/lib/types";
 
@@ -73,7 +75,8 @@ export default function NotificationsPage() {
     dbReady,
     dbReady ? { notifications: [], preferences: defaultPrefs } : { notifications: fallbackItems, preferences: fallbackPrefs },
   );
-  const items = dbReady ? data.notifications : fallbackItems;
+  const allItems = dbReady ? data.notifications : fallbackItems;
+  const items = useVisibleNotifications(allItems);
   const prefState = dbReady ? data.preferences : fallbackPrefs;
   const prefs = {
     push: prefState.push,
@@ -123,19 +126,82 @@ export default function NotificationsPage() {
   const snoozeItem = async (id: string, label: string) => {
     setSnooze(id + label);
     const mins = label === "10 min" ? 10 : label === "1 hour" ? 60 : 1440;
-    if (dbReady) {
-      mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
-        ...prev,
-        notifications: prev.notifications.map((i) => (i.id === id ? { ...i, unread: false } : i)),
-      }));
-      await apiFetch(`/api/notifications/${id}`, {
-        method: "PATCH",
-        json: { snoozeMinutes: mins, unread: false },
-      }).catch(() => {
-        void revalidateKey("/api/notifications", true);
-      });
+    const until = new Date(Date.now() + mins * 60_000).toISOString();
+    if (!dbReady) {
+      setFallbackItems((is) => is.map((i) => (i.id === id ? { ...i, unread: true, snoozedUntil: until } : i)));
+      return;
     }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((i) => (i.id === id ? { ...i, unread: true, snoozedUntil: until } : i)),
+    }));
+    await apiFetch(`/api/notifications/${id}`, {
+      method: "PATCH",
+      json: { snoozeMinutes: mins },
+    }).catch(() => {
+      void revalidateKey("/api/notifications", true);
+    });
   };
+
+  const markRead = async (id: string) => {
+    if (!dbReady) {
+      setFallbackItems((is) => is.map((i) => (i.id === id ? { ...i, unread: false } : i)));
+      return;
+    }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((i) => (i.id === id ? { ...i, unread: false } : i)),
+    }));
+    await apiFetch(`/api/notifications/${id}`, { method: "PATCH", json: { unread: false } }).catch(() => {
+      void revalidateKey("/api/notifications", true);
+    });
+  };
+
+  const dismiss = async (id: string) => {
+    if (!dbReady) {
+      setFallbackItems((is) => is.filter((i) => i.id !== id));
+      return;
+    }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.filter((i) => i.id !== id),
+    }));
+    await apiFetch(`/api/notifications/${id}`, { method: "DELETE" }).catch(() => {
+      void revalidateKey("/api/notifications", true);
+    });
+  };
+
+  // Hide the "snoozed" banner after a few seconds.
+  useEffect(() => {
+    if (!snooze) return;
+    const t = setTimeout(() => setSnooze(null), 4000);
+    return () => clearTimeout(t);
+  }, [snooze]);
+
+  // Push / local channels: ask the browser for permission when switched on.
+  const setChannel = (k: keyof typeof prefs) => (v: boolean) => {
+    if (v && (k === "push" || k === "local") && typeof Notification !== "undefined" && Notification.permission === "default") {
+      void Notification.requestPermission();
+    }
+    set(k)(v);
+  };
+
+  // Show a real browser notification when an unread item becomes due while the app is open.
+  const announced = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (announced.current === null) {
+      announced.current = new Set(items.map((i) => i.id));
+      return;
+    }
+    for (const n of items) {
+      if (!n.unread || announced.current.has(n.id)) continue;
+      announced.current.add(n.id);
+      if ((prefs.push || prefs.local) && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        new Notification(n.title, { body: n.body });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items]);
 
   return (
     <>
@@ -177,7 +243,11 @@ export default function NotificationsPage() {
                   )}
                 >
                   <IconChip color={pickIconColor(n.title.length)}><Icon size={20} /></IconChip>
-                  <div className="min-w-0 flex-1">
+                  <div
+                    className="min-w-0 flex-1"
+                    onClick={() => n.unread && void markRead(n.id)}
+                    title={n.unread ? "Click to mark as read" : undefined}
+                  >
                     <p className="text-sm font-bold">{n.title}</p>
                     <p className="text-xs text-muted">{n.body} · {n.time}</p>
                     {n.kind === "reminder" && (
@@ -196,6 +266,15 @@ export default function NotificationsPage() {
                     )}
                   </div>
                   {n.unread && <span className="mt-1.5 size-2.5 rounded-full bg-amber-500" />}
+                  <button
+                    type="button"
+                    aria-label="Dismiss notification"
+                    title="Dismiss"
+                    onClick={() => void dismiss(n.id)}
+                    className="-mr-1 -mt-1 rounded-full p-1.5 text-muted transition hover:bg-black/5 hover:text-ink"
+                  >
+                    <X size={16} />
+                  </button>
                 </li>
               );
             })}
@@ -223,7 +302,7 @@ export default function NotificationsPage() {
                     <p className="text-sm font-bold">{c.l}</p>
                     <p className="text-xs text-muted">{c.d}</p>
                   </div>
-                  <Toggle label={c.l} checked={prefs[c.k as keyof typeof prefs]} onChange={set(c.k as keyof typeof prefs)} />
+                  <Toggle label={c.l} checked={prefs[c.k as keyof typeof prefs]} onChange={setChannel(c.k as keyof typeof prefs)} />
                 </li>
               ))}
             </ul>

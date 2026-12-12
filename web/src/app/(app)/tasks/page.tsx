@@ -238,6 +238,11 @@ function Tasks() {
   const [prio, setPrio] = useState<"all" | Priority>("all");
   const [cat, setCat] = useState("all");
   const [editing, setEditing] = useState<Task | null>(null);
+  const [tagsText, setTagsText] = useState("");
+  useEffect(() => {
+    setTagsText(editing ? editing.tags.join(", ") : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.id, editing === null]);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
 
   useEffect(() => {
@@ -267,6 +272,13 @@ function Tasks() {
 
   const overdue = tasks.filter((t) => t.dueOffset < 0 && t.status !== "done");
 
+  // A repeating task was completed: the server created the next occurrence, show it right away.
+  const addNext = (next?: Task) => {
+    if (!next) return;
+    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({ tasks: [next, ...prev.tasks] }));
+    mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({ ...prev, tasks: [next, ...prev.tasks] }));
+  };
+
   const toggle = async (id: string) => {
     const target = tasks.find((t) => t.id === id);
     if (!target) return;
@@ -283,7 +295,8 @@ function Tasks() {
       tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
     }));
     try {
-      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } });
+      const res = await apiFetch<{ nextTask?: Task }>(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } });
+      addNext(res?.nextTask);
       invalidateCache("/api/analytics");
     } catch {
       void revalidateKey("/api/tasks", true);
@@ -333,11 +346,12 @@ function Tasks() {
     if (!editing || !editing.title.trim()) return;
     if (dbReady) {
       if (editing.id) {
-        const res = await apiFetch<{ task: Task }>(`/api/tasks/${editing.id}`, {
+        const res = await apiFetch<{ task: Task; nextTask?: Task }>(`/api/tasks/${editing.id}`, {
           method: "PATCH",
           json: editing,
         }).catch(() => null);
         if (res?.task) {
+          addNext(res.nextTask);
           mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
             tasks: prev.tasks.map((t) => (t.id === editing.id ? res.task : t)),
           }));
@@ -386,7 +400,8 @@ function Tasks() {
       tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status } : t)),
     }));
     try {
-      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status } });
+      const res = await apiFetch<{ nextTask?: Task }>(`/api/tasks/${id}`, { method: "PATCH", json: { status } });
+      addNext(res?.nextTask);
       invalidateCache("/api/analytics");
     } catch {
       void revalidateKey("/api/tasks", true);
@@ -650,16 +665,17 @@ function Tasks() {
             </div>
             <Field label="Tags (comma separated)">
               <Input
-                value={editing.tags.join(", ")}
-                onChange={(e) =>
+                value={tagsText}
+                onChange={(e) => {
+                  setTagsText(e.target.value);
                   setEditing({
                     ...editing,
                     tags: e.target.value
                       .split(",")
                       .map((s) => s.trim())
                       .filter(Boolean),
-                  })
-                }
+                  });
+                }}
                 placeholder="design, urgent"
               />
             </Field>
