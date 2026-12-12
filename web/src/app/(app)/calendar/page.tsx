@@ -28,6 +28,8 @@ import {
   PageHeader,
   Segmented,
   Select,
+  DateField,
+  useConfirm,
 } from "@/components/ui";
 import {
   addDays,
@@ -96,14 +98,12 @@ function EventBlock({
   clash,
   lane,
   lanes,
-  onDragStart,
   onClick,
 }: {
   e: CalendarEvent;
   clash: boolean;
   lane: number;
   lanes: number;
-  onDragStart: (ev: React.DragEvent) => void;
   onClick: () => void;
 }) {
   const s = typeStyle[e.type];
@@ -112,11 +112,9 @@ function EventBlock({
   const compact = (clampedEnd - clampedStart) * ROW < 45;
   return (
     <div
-      draggable
-      onDragStart={onDragStart}
       onClick={onClick}
       className={cn(
-        "ui-event absolute cursor-pointer overflow-hidden rounded-xl border-l-4 px-2 py-1 text-[13px] sm:text-[15px] shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-card active:cursor-grabbing",
+        "ui-event absolute cursor-pointer overflow-hidden rounded-xl border-l-4 px-2 py-1 text-[13px] sm:text-[15px] shadow-sm transition hover:z-20 hover:-translate-y-px hover:shadow-card",
         s.bg,
         clash && "ring-2 ring-danger/60",
       )}
@@ -172,6 +170,11 @@ function Calendar() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ title: "", day: 0, start: 9, end: 10, type: "meeting" as CalendarEvent["type"] });
 
+  const dayToIso = (offset: number) => {
+    const d = addDays(startOfDay(new Date()), offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
   const openNew = () => {
     setEditingId(null);
     setDraft({ title: "", day: 0, start: 9, end: 10, type: "meeting" });
@@ -207,36 +210,6 @@ function Calendar() {
       ? [cursor]
       : Array.from({ length: 7 }, (_, i) => weekOffset0 + i);
 
-  const onDrop = async (ev: React.DragEvent, dayOffset: number, hour?: number) => {
-    ev.preventDefault();
-    const id = ev.dataTransfer.getData("text/plain");
-    const target = events.find((e) => e.id === id);
-    if (!target) return;
-    const dur = target.end - target.start;
-    const start = hour ?? target.start;
-    const end = start + dur;
-    if (!dbReady) {
-      setFallbackEvents((es) => es.map((e) => (e.id === id ? { ...e, dayOffset, start, end } : e)));
-      return;
-    }
-    mutateCache<{ events: CalendarEvent[] }>("/api/events", (prev) => ({
-      events: prev.events.map((e) => (e.id === id ? { ...e, dayOffset, start, end } : e)),
-    }));
-    mutateCache<{ events: CalendarEvent[] }>("/api/dashboard", (prev) => ({
-      ...prev,
-      events: prev.events.map((e) => (e.id === id ? { ...e, dayOffset, start, end } : e)),
-    }));
-    try {
-      await apiFetch(`/api/events/${id}`, {
-        method: "PATCH",
-        json: { dayOffset, start, end },
-      });
-      invalidateCache("/api/analytics");
-    } catch {
-      void revalidateKey("/api/events", true);
-      void revalidateKey("/api/dashboard", true);
-    }
-  };
 
   const nextEvent = events
     .filter((e) => e.dayOffset > 0 || (e.dayOffset === 0 && e.end > nowHour))
@@ -252,7 +225,17 @@ function Calendar() {
     return `in ${Math.round(mins / 1440)} days`;
   })();
 
+  const [saving, setSaving] = useState(false);
   const saveEvent = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveEventInner();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveEventInner = async () => {
     if (!draft.title.trim() || draft.end <= draft.start) return;
     if (editingId) {
       if (dbReady) {
@@ -326,8 +309,10 @@ function Calendar() {
     setDraft({ title: "", day: 0, start: 9, end: 10, type: "meeting" });
   };
 
+  const [confirm, confirmNode] = useConfirm();
   const deleteEvent = async () => {
     if (!editingId) return;
+    if (!(await confirm({ title: "Delete event?", message: `“${draft.title || "This event"}” will be deleted permanently.` }))) return;
     const id = editingId;
     setDialog(false);
     setEditingId(null);
@@ -493,12 +478,6 @@ function Calendar() {
                     <div
                       key={d}
                       className={cn("relative border-l border-line-soft", d === 0 && "bg-amber-100/30")}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const hour = Math.round(((e.clientY - rect.top) / ROW) * 2) / 2;
-                        onDrop(e, d, Math.min(Math.max(hour, 0), 23));
-                      }}
                     >
                       {HOURS.map((h) => (
                         <div key={h} className="border-t border-line-soft" style={{ height: ROW }} />
@@ -513,7 +492,6 @@ function Calendar() {
                             lane={lanes.get(e.id)!.lane}
                             lanes={lanes.get(e.id)!.lanes}
                             clash={clash.has(e.id)}
-                            onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
                             onClick={() => openEdit(e)}
                           />
                         ));
@@ -549,8 +527,6 @@ function Calendar() {
                   return (
                     <div
                       key={date.toISOString()}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => onDrop(e, off)}
                       className={cn(
                         "min-h-24 rounded-2xl border p-1.5 text-xs",
                         off === 0 ? "border-amber-400 bg-amber-100/60" : "border-line-soft bg-[var(--glass)] backdrop-blur-lg",
@@ -562,8 +538,6 @@ function Calendar() {
                         {dayEvents.slice(0, 2).map((e) => (
                           <div
                             key={e.id}
-                            draggable
-                            onDragStart={(ev) => ev.dataTransfer.setData("text/plain", e.id)}
                             onClick={() => openEdit(e)}
                             className={cn("cursor-pointer truncate rounded-md px-1.5 py-0.5 text-[13px] sm:text-[15px] font-semibold", typeStyle[e.type].bg)}
                           >
@@ -633,6 +607,7 @@ function Calendar() {
       </>
       )}
 
+      {confirmNode}
       <Modal
         open={dialog}
         onClose={() => setDialog(false)}
@@ -645,7 +620,7 @@ function Calendar() {
               </Button>
             )}
             <Button variant="ghost" onClick={() => setDialog(false)}>Cancel</Button>
-            <Button onClick={saveEvent} disabled={!draft.title.trim() || draft.end <= draft.start}>
+            <Button onClick={saveEvent} loading={saving} disabled={!draft.title.trim() || draft.end <= draft.start}>
               {editingId ? "Save changes" : "Add event"}
             </Button>
           </>
@@ -656,14 +631,17 @@ function Calendar() {
             <Input autoFocus value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="Meeting, appointment, focus block…" />
           </Field>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Day">
-              <Select value={draft.day} onChange={(e) => setDraft({ ...draft, day: Number(e.target.value) })}>
-                {Array.from({ length: 8 }, (_, i) => (
-                  <option key={i} value={i}>
-                    {i === 0 ? "Today" : fmtLong(addDays(today, i))}
-                  </option>
-                ))}
-              </Select>
+            <Field label="Date">
+              <DateField
+                aria-label="Event date"
+                value={dayToIso(draft.day)}
+                onChange={(iso) => {
+                  if (!iso) return;
+                  const [y, m, d] = iso.split("-").map(Number);
+                  const target = new Date(y, m - 1, d).getTime();
+                  setDraft({ ...draft, day: Math.round((target - today.getTime()) / 86400000) });
+                }}
+              />
             </Field>
             <Field label="Type">
               <Select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value as CalendarEvent["type"] })}>

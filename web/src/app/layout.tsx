@@ -1,9 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Dancing_Script, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Splash } from "@/components/splash";
-import { PickerOpener } from "@/components/picker-opener";
 
 const script = Dancing_Script({
   variable: "--font-dancing",
@@ -20,8 +19,14 @@ const inter = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#f58a07",
+};
+
 export const metadata: Metadata = {
   title: "Daily Life Planner",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Planner", statusBarStyle: "default" },
   icons: {
     icon: [
       { url: "/favicon.ico?v=3", sizes: "any" },
@@ -54,7 +59,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         >
           <Splash />
-          <PickerOpener />
           {children}
         </ClerkProvider>
       </body>

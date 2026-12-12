@@ -10,10 +10,11 @@ import {
   ListChecks,
   Mail,
   Moon,
+  Download,
   Smartphone,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { NotificationsSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
@@ -30,6 +31,7 @@ import {
   Toggle,
 } from "@/components/ui";
 import { useVisibleNotifications } from "@/lib/notifications";
+import { notificationSupport, showSystemNotification } from "@/lib/system-notify";
 import { notifications as seed } from "@/lib/mock";
 import type { AppNotification } from "@/lib/types";
 
@@ -91,6 +93,38 @@ export default function NotificationsPage() {
   const quiet = { from: prefState.quietFrom, to: prefState.quietTo };
   const snoozeDefault = String(prefState.defaultSnoozeMinutes);
   const [snooze, setSnooze] = useState<string | null>(null);
+  const [perm, setPerm] = useState<ReturnType<typeof notificationSupport>>("default");
+  const [installEvt, setInstallEvt] = useState<(Event & { prompt: () => Promise<void> }) | null>(null);
+  const [installed, setInstalled] = useState(false);
+  useEffect(() => {
+    setPerm(notificationSupport());
+    setInstalled(window.matchMedia("(display-mode: standalone)").matches);
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallEvt(e as Event & { prompt: () => Promise<void> });
+    };
+    const onInstalled = () => setInstalled(true);
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const allowAlerts = async () => {
+    if (typeof Notification === "undefined") return;
+    const res = await Notification.requestPermission();
+    setPerm(res);
+    if (res === "granted") {
+      void showSystemNotification("Alerts are on 🎉", "You'll get reminders on this device.", "welcome");
+    }
+  };
+  const installApp = async () => {
+    if (!installEvt) return;
+    await installEvt.prompt();
+    setInstallEvt(null);
+  };
 
   const set = (k: keyof typeof prefs) => (v: boolean) => {
     if (!dbReady) {
@@ -186,23 +220,6 @@ export default function NotificationsPage() {
     set(k)(v);
   };
 
-  // Show a real browser notification when an unread item becomes due while the app is open.
-  const announced = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (announced.current === null) {
-      announced.current = new Set(items.map((i) => i.id));
-      return;
-    }
-    for (const n of items) {
-      if (!n.unread || announced.current.has(n.id)) continue;
-      announced.current.add(n.id);
-      if ((prefs.push || prefs.local) && typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification(n.title, { body: n.body });
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items]);
-
   return (
     <>
       <PageHeader
@@ -288,6 +305,46 @@ export default function NotificationsPage() {
         </Card>
 
         <div className="space-y-6 lg:col-span-2">
+          <Card className="p-7">
+            <SectionTitle title="This device" />
+            <p className="mb-4 text-xs text-muted">
+              Get reminders as real Windows / phone notifications, even from the installed app.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {perm === "unsupported" ? (
+                <p className="text-xs font-semibold text-danger">This browser doesn&apos;t support notifications.</p>
+              ) : perm === "granted" ? (
+                <Button
+                  variant="outline"
+                  onClick={() => void showSystemNotification("Test notification", "Alerts are working on this device.", "test")}
+                >
+                  <BellRing size={18} /> Send test
+                </Button>
+              ) : perm === "denied" ? (
+                <p className="text-xs font-semibold text-danger">
+                  Notifications are blocked. Allow them from the lock icon in the address bar, then reload.
+                </p>
+              ) : (
+                <Button onClick={() => void allowAlerts()}>
+                  <BellRing size={18} /> Allow notifications
+                </Button>
+              )}
+              {!installed && installEvt && (
+                <Button variant="outline" onClick={() => void installApp()}>
+                  <Download size={18} /> Install app
+                </Button>
+              )}
+            </div>
+            {perm === "granted" && (
+              <p className="mt-3 text-xs font-semibold text-success">Notifications are enabled on this device.</p>
+            )}
+            {!installed && !installEvt && (
+              <p className="mt-3 text-xs text-muted">
+                To install: on Windows use the install icon in the address bar; on iPhone use Share → Add to Home Screen; on Android use menu → Install app.
+              </p>
+            )}
+          </Card>
+
           <Card className="p-7">
             <SectionTitle title="Channels" />
             <ul className="space-y-5">

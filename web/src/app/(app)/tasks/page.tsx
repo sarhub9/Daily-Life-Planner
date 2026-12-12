@@ -6,10 +6,10 @@ import {
   ChevronDown,
   Copy,
   Link2,
+  Loader2,
   Paperclip,
   Pencil,
   Plus,
-  Repeat,
   Search,
   Trash2,
 } from "lucide-react";
@@ -25,6 +25,7 @@ import {
   Card,
   Check,
   cn,
+  DateField,
   Field,
   IconButton,
   Input,
@@ -35,6 +36,7 @@ import {
   Segmented,
   Select,
   Textarea,
+  useConfirm,
 } from "@/components/ui";
 import { grad } from "@/lib/color";
 import { dueLabel } from "@/lib/date";
@@ -85,6 +87,7 @@ function TaskCard({
   onEdit,
   onDup,
   onDel,
+  duping,
   compact,
   draggable,
 }: {
@@ -93,6 +96,7 @@ function TaskCard({
   onEdit: () => void;
   onDup: () => void;
   onDel: () => void;
+  duping?: boolean;
   compact?: boolean;
   draggable?: boolean;
 }) {
@@ -154,11 +158,6 @@ function TaskCard({
             ))}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-4 text-[13px] sm:text-[15px] text-muted">
-            {t.recurring && (
-              <span className="flex items-center gap-1">
-                <Repeat size={15} /> {t.recurring}
-              </span>
-            )}
             {t.attachments > 0 && (
               <span className="flex items-center gap-1">
                 <Paperclip size={15} /> {t.attachments}
@@ -206,14 +205,17 @@ function TaskCard({
           )}
         </div>
         <div
-          className="absolute bottom-3 right-3 flex gap-1 rounded-full bg-[color:var(--cream)]/80 p-0.5 opacity-0 backdrop-blur-lg transition group-hover:opacity-100 focus-within:opacity-100"
+          className={cn(
+            "absolute bottom-3 right-3 flex gap-1 rounded-full bg-[color:var(--cream)]/80 p-0.5 backdrop-blur-lg transition group-hover:opacity-100 focus-within:opacity-100",
+            duping ? "opacity-100" : "opacity-0",
+          )}
           onClick={(e) => e.stopPropagation()}
         >
           <IconButton label="Edit" className="size-7" onClick={onEdit}>
             <Pencil size={16} />
           </IconButton>
-          <IconButton label="Duplicate" className="size-7" onClick={onDup}>
-            <Copy size={16} />
+          <IconButton label="Duplicate" className="size-7" onClick={onDup} disabled={duping} aria-busy={duping}>
+            {duping ? <Loader2 size={16} className="animate-spin" /> : <Copy size={16} />}
           </IconButton>
           <IconButton label="Delete" className="size-7" onClick={onDel}>
             <Trash2 size={16} />
@@ -272,13 +274,6 @@ function Tasks() {
 
   const overdue = tasks.filter((t) => t.dueOffset < 0 && t.status !== "done");
 
-  // A repeating task was completed: the server created the next occurrence, show it right away.
-  const addNext = (next?: Task) => {
-    if (!next) return;
-    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({ tasks: [next, ...prev.tasks] }));
-    mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({ ...prev, tasks: [next, ...prev.tasks] }));
-  };
-
   const toggle = async (id: string) => {
     const target = tasks.find((t) => t.id === id);
     if (!target) return;
@@ -295,16 +290,29 @@ function Tasks() {
       tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
     }));
     try {
-      const res = await apiFetch<{ nextTask?: Task }>(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } });
-      addNext(res?.nextTask);
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } });
       invalidateCache("/api/analytics");
     } catch {
       void revalidateKey("/api/tasks", true);
       void revalidateKey("/api/dashboard", true);
     }
   };
+  const [dupId, setDupId] = useState<string | null>(null);
   const dup = async (t: Task) => {
+    if (dupId) return;
     if (dbReady) {
+      setDupId(t.id);
+      try {
+        await dupRemote(t);
+      } finally {
+        setDupId(null);
+      }
+      return;
+    }
+    dupLocal(t);
+  };
+  const dupRemote = async (t: Task) => {
+    {
       const res = await apiFetch<{ task: Task }>(`/api/tasks/${t.id}/duplicate`, { method: "POST" }).catch(() => null);
       if (res?.task) {
         mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({ tasks: [res.task, ...prev.tasks] }));
@@ -317,12 +325,17 @@ function Tasks() {
       }
       return;
     }
+  };
+  const dupLocal = (t: Task) => {
     setFallbackTasks((ts) => [
       { ...t, id: crypto.randomUUID(), title: `${t.title} (copy)`, status: "todo" },
       ...ts,
     ]);
   };
+  const [confirm, confirmNode] = useConfirm();
   const del = async (id: string) => {
+    const t = tasks.find((x) => x.id === id);
+    if (!(await confirm({ title: "Delete task?", message: `“${t?.title ?? "This task"}” will be deleted permanently.` }))) return;
     if (!dbReady) {
       setFallbackTasks((ts) => ts.filter((t) => t.id !== id));
       return;
@@ -342,16 +355,25 @@ function Tasks() {
       void revalidateKey("/api/dashboard", true);
     }
   };
+  const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!editing || !editing.title.trim()) return;
+    if (!editing || !editing.title.trim() || saving) return;
+    setSaving(true);
+    try {
+      await saveInner();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveInner = async () => {
+    if (!editing) return;
     if (dbReady) {
       if (editing.id) {
-        const res = await apiFetch<{ task: Task; nextTask?: Task }>(`/api/tasks/${editing.id}`, {
+        const res = await apiFetch<{ task: Task }>(`/api/tasks/${editing.id}`, {
           method: "PATCH",
           json: editing,
         }).catch(() => null);
         if (res?.task) {
-          addNext(res.nextTask);
           mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
             tasks: prev.tasks.map((t) => (t.id === editing.id ? res.task : t)),
           }));
@@ -400,8 +422,7 @@ function Tasks() {
       tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status } : t)),
     }));
     try {
-      const res = await apiFetch<{ nextTask?: Task }>(`/api/tasks/${id}`, { method: "PATCH", json: { status } });
-      addNext(res?.nextTask);
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status } });
       invalidateCache("/api/analytics");
     } catch {
       void revalidateKey("/api/tasks", true);
@@ -413,6 +434,7 @@ function Tasks() {
     onToggle: () => toggle(t.id),
     onEdit: () => setEditing(t),
     onDup: () => dup(t),
+    duping: dupId === t.id,
     onDel: () => del(t.id),
   });
 
@@ -556,16 +578,17 @@ function Tasks() {
         </div>
       )}
 
+      {confirmNode}
       <Modal
         open={!!editing}
         onClose={() => setEditing(null)}
         title={editing?.id ? "Edit task" : "Create task"}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setEditing(null)}>
+            <Button variant="ghost" onClick={() => setEditing(null)} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={save} disabled={!editing?.title.trim()}>
+            <Button onClick={save} loading={saving} disabled={!editing?.title.trim()}>
               {editing?.id ? "Save changes" : "Create task"}
             </Button>
           </>
@@ -612,11 +635,10 @@ function Tasks() {
                 </Select>
               </Field>
               <Field label="Due date">
-                <Input
-                  type="date"
+                <DateField
+                  aria-label="Due date"
                   value={taskDueInputValue(editing)}
-                  onChange={(e) => {
-                    const val = e.target.value;
+                  onChange={(val) => {
                     if (!val) {
                       setEditing({ ...editing, dueDate: null, dueOffset: 0 });
                       return;
@@ -646,20 +668,6 @@ function Tasks() {
                       {c.label}
                     </option>
                   ))}
-                </Select>
-              </Field>
-              <Field label="Repeat">
-                <Select
-                  value={editing.recurring ?? ""}
-                  onChange={(e) =>
-                    setEditing({ ...editing, recurring: e.target.value || undefined })
-                  }
-                >
-                  <option value="">Does not repeat</option>
-                  <option>Every day</option>
-                  <option>Every weekday</option>
-                  <option>Every week</option>
-                  <option>Every month</option>
                 </Select>
               </Field>
             </div>

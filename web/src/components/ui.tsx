@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronDown, X } from "lucide-react";
-import { useEffect, useId, type ComponentProps, type ReactNode } from "react";
+import { CalendarDays, ChevronDown, Loader2, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { darken, grad, lighten } from "@/lib/color";
 import type { Priority } from "@/lib/types";
 
@@ -31,10 +31,15 @@ export function Button({
   variant = "dark",
   size = "md",
   className,
+  loading = false,
+  children,
+  disabled,
   ...rest
 }: ComponentProps<"button"> & {
   variant?: "dark" | "amber" | "ghost" | "outline" | "danger" | "glass";
   size?: "sm" | "md" | "lg";
+  /** Shows a spinner and blocks repeat clicks while an action is running. */
+  loading?: boolean;
 }) {
   const v = {
     dark: "bg-[linear-gradient(135deg,var(--btn-a),var(--btn-b))] text-[color:var(--btn-text)] shadow-[0_10px_20px_-10px_rgba(246,138,5,0.7)] hover:brightness-105",
@@ -55,10 +60,16 @@ export function Button({
         "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:opacity-50",
         v,
         s,
+        loading && "cursor-wait",
         className,
       )}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       {...rest}
-    />
+    >
+      {loading && <Loader2 size={17} className="animate-spin" />}
+      {children}
+    </button>
   );
 }
 
@@ -350,6 +361,21 @@ export function Modal({
     return () => window.removeEventListener("keydown", h);
   }, [open, onClose]);
 
+  // Lock page scroll while a popup is open (and keep layout from shifting when the scrollbar disappears).
+  useEffect(() => {
+    if (!open) return;
+    const body = document.body;
+    const prevOverflow = body.style.overflow;
+    const prevPadding = body.style.paddingRight;
+    const sbw = window.innerWidth - document.documentElement.clientWidth;
+    body.style.overflow = "hidden";
+    if (sbw > 0) body.style.paddingRight = `${sbw}px`;
+    return () => {
+      body.style.overflow = prevOverflow;
+      body.style.paddingRight = prevPadding;
+    };
+  }, [open]);
+
   if (!open) return null;
   return (
     <div
@@ -551,4 +577,169 @@ export function Skeleton({
       {...rest}
     />
   );
+}
+
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+function isoToDisplay(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
+/**
+ * Date input you can simply type (DD/MM/YYYY, slashes added automatically).
+ * The calendar only opens when the small calendar icon is pressed. Value is always YYYY-MM-DD.
+ */
+export function DateField({
+  value,
+  onChange,
+  min,
+  className,
+  ...aria
+}: {
+  value: string;
+  onChange: (iso: string) => void;
+  min?: string;
+  className?: string;
+  "aria-label"?: string;
+}) {
+  const [text, setText] = useState(() => isoToDisplay(value));
+  const [invalid, setInvalid] = useState(false);
+  const lastEmitted = useRef(value);
+  const picker = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (value !== lastEmitted.current) {
+      lastEmitted.current = value;
+      setText(isoToDisplay(value));
+      setInvalid(false);
+    }
+  }, [value]);
+
+  const emit = (iso: string) => {
+    lastEmitted.current = iso;
+    onChange(iso);
+  };
+
+  const handle = (raw: string) => {
+    const digits = raw.replace(/\D/g, "").slice(0, 8);
+    let out = digits;
+    if (digits.length > 4) out = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+    else if (digits.length > 2) out = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    setText(out);
+    if (digits.length === 0) {
+      setInvalid(false);
+      emit("");
+      return;
+    }
+    if (digits.length < 8) {
+      setInvalid(false);
+      return;
+    }
+    const d = Number(digits.slice(0, 2));
+    const m = Number(digits.slice(2, 4));
+    const y = Number(digits.slice(4));
+    const dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) {
+      setInvalid(false);
+      emit(`${y}-${pad2(m)}-${pad2(d)}`);
+    } else {
+      setInvalid(true);
+    }
+  };
+
+  return (
+    <div className={cn("relative", className)}>
+      <input
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder="DD/MM/YYYY"
+        value={text}
+        onChange={(e) => handle(e.target.value)}
+        aria-invalid={invalid || undefined}
+        className={cn(fieldBase, "w-full min-w-0 !px-3 !pr-10 sm:!px-4 sm:!pr-11", invalid && "border-danger")}
+        {...aria}
+      />
+      <button
+        type="button"
+        aria-label="Open calendar"
+        onClick={() => {
+          try {
+            picker.current?.showPicker();
+          } catch {
+            picker.current?.focus();
+          }
+        }}
+        className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full p-2 text-muted transition hover:bg-amber-100 hover:text-ink"
+      >
+        <CalendarDays size={19} />
+      </button>
+      <input
+        ref={picker}
+        type="date"
+        tabIndex={-1}
+        aria-hidden
+        min={min}
+        value={value}
+        onChange={(e) => {
+          setText(isoToDisplay(e.target.value));
+          setInvalid(false);
+          emit(e.target.value);
+        }}
+        className="pointer-events-none absolute bottom-0 right-3 h-0 w-0 opacity-0"
+      />
+    </div>
+  );
+}
+
+/** Promise-style confirm dialog: `const [confirm, confirmNode] = useConfirm();  if (await confirm({...}))` */
+export function useConfirm() {
+  const [state, setState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    resolve: (v: boolean) => void;
+  } | null>(null);
+
+  const confirm = useCallback(
+    (opts: { title?: string; message: string; confirmLabel?: string }) =>
+      new Promise<boolean>((resolve) => {
+        setState({
+          title: opts.title ?? "Are you sure?",
+          message: opts.message,
+          confirmLabel: opts.confirmLabel ?? "Delete",
+          resolve,
+        });
+      }),
+    [],
+  );
+
+  const close = (v: boolean) => {
+    state?.resolve(v);
+    setState(null);
+  };
+
+  const node = (
+    <Modal
+      open={!!state}
+      onClose={() => close(false)}
+      title={state?.title ?? ""}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => close(false)}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={() => close(true)} autoFocus>
+            {state?.confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm text-ink-2">{state?.message}</p>
+    </Modal>
+  );
+
+  return [confirm, node] as const;
 }

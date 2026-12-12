@@ -20,6 +20,7 @@ import {
   Ring,
   Segmented,
   Select,
+  useConfirm,
 } from "@/components/ui";
 import { goals as seed } from "@/lib/mock";
 import type { Goal } from "@/lib/types";
@@ -71,7 +72,10 @@ export default function GoalsPage() {
     setAdding(true);
   };
 
+  const [confirm, confirmNode] = useConfirm();
   const removeGoal = async (id: string) => {
+    const item = goals.find((x) => x.id === id);
+    if (!(await confirm({ title: "Delete goal?", message: `“${item?.title ?? "This goal"}” will be deleted permanently.` }))) return;
     if (!dbReady) {
       setFallbackGoals((gs) => gs.filter((g) => g.id !== id));
       return;
@@ -140,7 +144,17 @@ export default function GoalsPage() {
     }
   };
 
+  const [saving, setSaving] = useState(false);
   const add = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await addInner();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const addInner = async () => {
     if (!draft.title.trim()) return;
     const parsedMilestones = draft.milestonesText
       .split(",")
@@ -358,6 +372,7 @@ export default function GoalsPage() {
       </>
       )}
 
+      {confirmNode}
       <Modal
         open={adding}
         onClose={() => { setAdding(false); setEditingId(null); }}
@@ -365,7 +380,7 @@ export default function GoalsPage() {
         footer={
           <>
             <Button variant="ghost" onClick={() => { setAdding(false); setEditingId(null); }}>Cancel</Button>
-            <Button onClick={add} disabled={!draft.title.trim()}>{editingId ? "Save changes" : "Create goal"}</Button>
+            <Button onClick={add} loading={saving} disabled={!draft.title.trim()}>{editingId ? "Save changes" : "Create goal"}</Button>
           </>
         }
       >

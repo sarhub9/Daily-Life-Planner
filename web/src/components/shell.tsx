@@ -29,6 +29,7 @@ import { mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import { notifications as mockNotifications } from "@/lib/mock";
 import type { AppNotification } from "@/lib/types";
 import { useVisibleNotifications } from "@/lib/notifications";
+import { NotificationBridge } from "@/components/notification-bridge";
 import { cn } from "./ui";
 import { NotificationMenu } from "./notification-menu";
 import { GlobalSearch, type GlobalSearchHandle } from "./global-search";
@@ -228,7 +229,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [quick, setQuick] = useState(false);
   const [localFallbackItems, setLocalFallbackItems] = useState<AppNotification[]>(mockNotifications);
-  const { data: notifData } = useCachedQuery<{ notifications: AppNotification[] }>(
+  const { data: notifData } = useCachedQuery<{ notifications: AppNotification[]; preferences?: { push?: boolean; local?: boolean } }>(
     "/api/notifications",
     dbReady,
     dbReady ? { notifications: [] } : { notifications: localFallbackItems },
@@ -291,6 +292,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen max-lg:min-h-dvh lg:pl-60">
+      <NotificationBridge
+        items={items}
+        enabled={dbReady && (notifData.preferences?.push ?? true) !== false && (notifData.preferences?.local ?? true) !== false}
+      />
       {/* desktop sidebar */}
       <aside className="sidebar-bg fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-line/60 lg:block dark:border-r-0 dark:bg-surface">
         <SidebarContent unread={unread} isAdmin={isAdmin} />

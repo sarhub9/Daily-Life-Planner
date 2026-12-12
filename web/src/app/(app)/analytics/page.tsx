@@ -108,34 +108,10 @@ const emptyAnalytics: AnalyticsPayload = {
 };
 
 export default function AnalyticsPage() {
-  const { dbReady } = useAuth();
+  const { dbReady, user } = useAuth();
   const [range, setRange] = useState<"week" | "month">("week");
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<string | null>(null);
 
-  const exportReport = async () => {
-    if (!dbReady || exporting) return;
-    setExporting(true);
-    try {
-      const res = await fetch(`/api/analytics/export?range=${encodeURIComponent(range)}`, {
-        credentials: "include",
-      });
-      if (!res.ok) return;
-      const blob = await res.blob();
-      const disp = res.headers.get("Content-Disposition");
-      const match = disp?.match(/filename="([^"]+)"/);
-      const filename = match?.[1] ?? `analytics-${range}.json`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } finally {
-      setExporting(false);
-    }
-  };
   const { data, loading } = useCachedQuery<AnalyticsPayload>(
     "/api/analytics",
     dbReady,
@@ -149,6 +125,29 @@ export default function AnalyticsPage() {
     : 0;
   const best = weeklyScores.reduce((m, d) => (d.score > m.score ? d : m), weeklyScores[0] ?? { day: "Mon", score: 0, tasks: 0 });
   const totalTasks = weeklyScores.reduce((a, d) => a + d.tasks, 0);
+
+  const makePdf = async (kind: "full" | "week" | "month" | "time") => {
+    if (exporting) return;
+    setExporting(kind);
+    try {
+      const { downloadReport } = await import("@/lib/pdf-report");
+      downloadReport(kind, {
+        userName: user?.name,
+        avg,
+        scoreDelta: scoreDelta ?? 0,
+        totalTasks,
+        consistency,
+        goalRate,
+        best: { day: best.day, score: best.score },
+        weeklyScores,
+        monthlyTrend,
+        timeDistribution,
+        habits: habits.map((h) => ({ name: h.name, streak: h.streak, history: h.history, doneToday: h.doneToday })),
+      });
+    } finally {
+      setExporting(null);
+    }
+  };
 
   // trend line (0..100 scale)
   const W = 560, H = 190, PL = 34, PR = 16, PT = 16, PB = 26;
@@ -179,10 +178,11 @@ export default function AnalyticsPage() {
             <Button
               variant="outline"
               type="button"
-              disabled={!dbReady || loading || exporting}
-              onClick={() => void exportReport()}
+              loading={exporting === "full"}
+              disabled={loading || !!exporting}
+              onClick={() => void makePdf("full")}
             >
-              <Download size={19} /> {exporting ? "Exporting…" : "Export report"}
+              <Download size={19} /> {exporting === "full" ? "Preparing PDF…" : "Export PDF"}
             </Button>
           </>
         }
@@ -397,14 +397,17 @@ export default function AnalyticsPage() {
           <ul className="space-y-4">
             {[
               {
+                kind: "week" as const,
                 title: "This week summary",
                 subtitle: `${totalTasks} tasks done · ${consistency}% habit consistency`,
               },
               {
+                kind: "month" as const,
                 title: "Monthly trend report",
                 subtitle: `${goalRate}% goal achievement · avg score ${avg}`,
               },
               {
+                kind: "time" as const,
                 title: "Time & focus summary",
                 subtitle: timeDistribution[0]
                   ? `Top focus: ${timeDistribution[0].label} (${timeDistribution[0].value}%)`
@@ -420,17 +423,9 @@ export default function AnalyticsPage() {
                   variant="ghost"
                   size="sm"
                   type="button"
-                  onClick={() => {
-                    const win = window.open("", "_blank", "width=760,height=640");
-                    if (win) {
-                      win.document.write(`<!doctype html><html><head><title>${item.title}</title><style>body{font-family:system-ui,sans-serif;padding:32px;color:#1d1a16}h1{font-size:22px;margin-bottom:8px}p{color:#555;margin:6px 0}ul{margin-top:16px;padding-left:20px}</style></head><body><h1>${item.title}</h1><p>${item.subtitle}</p><ul><li>Productivity score: ${avg}</li><li>Tasks completed this week: ${totalTasks}</li><li>Habit consistency: ${consistency}%</li><li>Goal achievement: ${goalRate}%</li></ul></body></html>`);
-                      win.document.close();
-                      win.focus();
-                      win.print();
-                    } else {
-                      window.print();
-                    }
-                  }}
+                  loading={exporting === item.kind}
+                  disabled={!!exporting}
+                  onClick={() => void makePdf(item.kind)}
                 >
                   <Download size={17} /> PDF
                 </Button>

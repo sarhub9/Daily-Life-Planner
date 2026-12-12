@@ -13,6 +13,7 @@ import {
   Pin,
   Plus,
   Search,
+  Tag as TagIcon,
   Trash2,
   Underline,
 } from "lucide-react";
@@ -29,7 +30,9 @@ import {
   IconButton,
   Input,
   PageHeader,
+  Modal,
   Select,
+  useConfirm,
 } from "@/components/ui";
 import { noteFolders, notes as seed, tasks as seedTasks } from "@/lib/mock";
 import type { Note } from "@/lib/types";
@@ -63,7 +66,7 @@ function Editor({
       aria-multiline="true"
       aria-label="Note body"
       onInput={(e) => onChange(e.currentTarget.innerText)}
-      className="mt-4 min-h-48 flex-1 text-sm leading-relaxed focus:outline-none [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc"
+      className="mt-4 min-h-32 flex-1 text-sm leading-relaxed focus:outline-none [&_li]:ml-5 [&_ol]:list-decimal [&_ul]:list-disc"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
@@ -93,6 +96,8 @@ export default function NotesPage() {
   // phones show either the list or the editor, never both stacked
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [tagOpen, setTagOpen] = useState(false);
+  const [tagDraft, setTagDraft] = useState("");
   const editorRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -182,7 +187,10 @@ export default function NotesPage() {
     setCreating(false);
   };
 
+  const [confirm, confirmNode] = useConfirm();
   const removeNote = async (id: string) => {
+    const n = notes.find((x) => x.id === id);
+    if (!(await confirm({ title: "Delete note?", message: `“${n?.title || "This note"}” will be deleted permanently.` }))) return;
     if (!dbReady) {
       setFallbackNotes((ns) => ns.filter((n) => n.id !== id));
       if (activeId === id) {
@@ -360,7 +368,7 @@ export default function NotesPage() {
 
         {/* editor */}
         {active ? (
-          <Card className={cn("min-h-[28rem] flex-col p-5 sm:p-6", editing ? "flex" : "hidden lg:flex")} key={active.id}>
+          <Card className={cn("min-h-[24rem] flex-col p-5 sm:p-6 lg:min-h-0 lg:self-start", editing ? "flex" : "hidden lg:flex")} key={active.id}>
             <button
               onClick={() => setEditing(false)}
               className="mb-3 flex items-center gap-1.5 self-start rounded-full border border-line bg-[var(--glass)] px-3 py-1.5 text-sm font-semibold text-ink-2 lg:hidden"
@@ -467,25 +475,101 @@ export default function NotesPage() {
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {active.tags.map((t) => (
-                <Badge key={t} tone="gray">#{t}</Badge>
+                <button
+                  key={t}
+                  type="button"
+                  aria-label={`Remove tag ${t}`}
+                  title="Tap to remove"
+                  onClick={() => update({ tags: active.tags.filter((x) => x !== t) })}
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-[var(--glass)] px-2.5 py-1 text-xs font-semibold text-ink-2 transition hover:border-danger hover:text-danger"
+                >
+                  #{t} <span aria-hidden>×</span>
+                </button>
               ))}
-              <input
-                aria-label="Add tag"
-                placeholder="+ add tag"
-                className="w-24 rounded-full bg-transparent px-2 py-1 text-xs focus:outline-none"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && e.currentTarget.value.trim()) {
-                    update({ tags: [...active.tags, e.currentTarget.value.trim().toLowerCase()] });
-                    e.currentTarget.value = "";
-                  }
+              <button
+                type="button"
+                onClick={() => {
+                  setTagDraft("");
+                  setTagOpen(true);
                 }}
-              />
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-[color:var(--amber-600)] px-3 py-1 text-xs font-semibold text-amber-700 transition hover:bg-amber-100"
+              >
+                <TagIcon size={14} /> {active.tags.length ? "Tags" : "Add tags"}
+              </button>
             </div>
           </Card>
         ) : (
           <Card className="p-10 text-center text-sm text-muted">Select a note to start writing.</Card>
         )}
       </div>
+      {confirmNode}
+      <Modal
+        open={tagOpen && !!active}
+        onClose={() => setTagOpen(false)}
+        title="Tags"
+        footer={<Button onClick={() => setTagOpen(false)}>Done</Button>}
+      >
+        {active && (
+          <div className="space-y-4">
+            <div>
+              <p className="mb-2 text-xs font-semibold text-ink-2">New tag</p>
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const t = tagDraft.trim().replace(/^#/, "").toLowerCase();
+                  if (!t) return;
+                  if (!active.tags.includes(t)) update({ tags: [...active.tags, t] });
+                  setTagDraft("");
+                }}
+              >
+                <Input
+                  value={tagDraft}
+                  onChange={(e) => setTagDraft(e.target.value)}
+                  placeholder="Type a tag"
+                  enterKeyHint="done"
+                  className="flex-1"
+                />
+                <Button type="submit" disabled={!tagDraft.trim()}>
+                  <Plus size={18} /> Add
+                </Button>
+              </form>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-ink-2">
+                Your tags — tap to add or remove
+              </p>
+              {Array.from(new Set([...allTags, ...active.tags])).sort().length === 0 ? (
+                <p className="text-sm text-muted">No tags yet. Create your first one above.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {Array.from(new Set([...allTags, ...active.tags])).sort().map((t) => {
+                    const on = active.tags.includes(t);
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          update({ tags: on ? active.tags.filter((x) => x !== t) : [...active.tags, t] })
+                        }
+                        className={cn(
+                          "rounded-full border px-3.5 py-1.5 text-sm font-semibold transition",
+                          on
+                            ? "border-transparent bg-ink text-[color:var(--cream)]"
+                            : "border-line bg-[var(--glass)] text-ink-2 hover:border-[color:var(--amber-600)]",
+                        )}
+                      >
+                        #{t}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
       </>
       )}
     </>

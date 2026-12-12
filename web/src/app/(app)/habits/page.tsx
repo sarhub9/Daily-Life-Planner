@@ -22,6 +22,7 @@ import {
   Segmented,
   Select,
   SectionTitle,
+  useConfirm,
 } from "@/components/ui";
 import { addDays, fmtShort } from "@/lib/date";
 import { habits as seed } from "@/lib/mock";
@@ -109,7 +110,10 @@ function Habits() {
     setAdding(true);
   };
 
+  const [confirm, confirmNode] = useConfirm();
   const removeHabit = async (id: string) => {
+    const item = habits.find((x) => x.id === id);
+    if (!(await confirm({ title: "Delete habit?", message: `“${item?.name ?? "This habit"}” will be deleted permanently.` }))) return;
     if (!dbReady) {
       setFallbackHabits((hs) => hs.filter((h) => h.id !== id));
       return;
@@ -185,7 +189,17 @@ function Habits() {
     (h) => activeDayCount(h) >= 4 && h.history.slice(-4, -1).every((v) => v === 0) && !h.doneToday,
   );
 
+  const [saving, setSaving] = useState(false);
   const add = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await addInner();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const addInner = async () => {
     if (!draft.name.trim()) return;
     if (editingId) {
       if (dbReady) {
@@ -431,6 +445,7 @@ function Habits() {
       </>
       )}
 
+      {confirmNode}
       <Modal
         open={adding}
         onClose={() => {
@@ -441,7 +456,7 @@ function Habits() {
         footer={
           <>
             <Button variant="ghost" onClick={() => { setAdding(false); setEditingId(null); }}>Cancel</Button>
-            <Button onClick={add} disabled={!draft.name.trim()}>{editingId ? "Save changes" : "Create habit"}</Button>
+            <Button onClick={add} loading={saving} disabled={!draft.name.trim()}>{editingId ? "Save changes" : "Create habit"}</Button>
           </>
         }
       >
