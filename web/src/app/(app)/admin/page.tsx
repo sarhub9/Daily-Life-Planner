@@ -37,21 +37,10 @@ import {
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api-client";
 import { grad, pickIconColor } from "@/lib/color";
-import { adminUsers, auditLogs } from "@/lib/mock";
 import type { AdminUser, AuditLog } from "@/lib/types";
 
 const statusTone = { active: "green", suspended: "red", pending: "amber" } as const;
 const roleTone = { "Super Admin": "violet", User: "gray" } as const;
-
-const fallbackDailyActive = [
-  { day: "Mon", dau: 3820, signups: 96 },
-  { day: "Tue", dau: 4010, signups: 110 },
-  { day: "Wed", dau: 3890, signups: 84 },
-  { day: "Thu", dau: 4300, signups: 132 },
-  { day: "Fri", dau: 4208, signups: 128 },
-  { day: "Sat", dau: 3100, signups: 71 },
-  { day: "Sun", dau: 3340, signups: 80 },
-];
 
 /** Dynamic traffic-light thresholds scaled to real user count. */
 function getThresholds(metric: "dau" | "signups", totalUsers: number) {
@@ -73,17 +62,6 @@ function signal(metric: "dau" | "signups", value: number, totalUsers: number) {
   return { bar: "#c4161c", track: "bg-[#c4161c]/10", text: "text-[#c4161c]", label: "Low" };
 }
 
-const permissionRows = [
-  { key: "manageUsers", label: "Manage users" },
-  { key: "viewAnalytics", label: "View platform analytics" },
-  { key: "editSettings", label: "Edit system settings" },
-  { key: "viewAudit", label: "View audit logs" },
-  { key: "exportData", label: "Export user data" },
-] as const;
-
-type PermKey = (typeof permissionRows)[number]["key"];
-type Matrix = { USER: Record<PermKey, boolean> };
-
 interface AdminOverviewPayload {
   canAssignRoles: boolean;
   stats: {
@@ -92,11 +70,10 @@ interface AdminOverviewPayload {
     tasksCreated: number;
     signupsThisWeek: number;
   };
-  dailyActive: typeof fallbackDailyActive;
+  dailyActive: Array<{ day: string; dau: number; signups: number }>;
   platforms: Array<{ label: string; value: number }>;
   users: AdminUser[];
-  settings: { registration: boolean; twoFactor: boolean; maintenance: boolean };
-  permissions: Matrix;
+  settings: { maintenance: boolean };
   auditLogs: AuditLog[];
 }
 
@@ -110,29 +87,13 @@ const emptyOverview: AdminOverviewPayload = {
     { label: "iOS", value: 0 },
   ],
   users: [],
-  settings: { registration: true, twoFactor: false, maintenance: false },
-  permissions: { USER: { manageUsers: false, viewAnalytics: false, editSettings: false, viewAudit: false, exportData: false } },
+  settings: { maintenance: false },
   auditLogs: [],
-};
-
-const mockOverview: AdminOverviewPayload = {
-  canAssignRoles: true,
-  stats: { totalUsers: adminUsers.length, activeToday: 5, tasksCreated: 52, signupsThisWeek: 2 },
-  dailyActive: fallbackDailyActive,
-  platforms: [
-    { label: "Web", value: 46 },
-    { label: "Android", value: 34 },
-    { label: "iOS", value: 20 },
-  ],
-  users: adminUsers,
-  settings: { registration: true, twoFactor: false, maintenance: false },
-  permissions: { USER: { manageUsers: false, viewAnalytics: false, editSettings: false, viewAudit: false, exportData: false } },
-  auditLogs,
 };
 
 export default function AdminPage() {
   const { user, dbReady } = useAuth();
-  const [fallbackState, setFallbackState] = useState<AdminOverviewPayload>(mockOverview);
+  const [fallbackState, setFallbackState] = useState<AdminOverviewPayload>(emptyOverview);
   const { data, loading } = useCachedQuery<AdminOverviewPayload>(
     "/api/admin/overview",
     dbReady && user.role === "Super Admin",
@@ -148,7 +109,6 @@ export default function AdminPage() {
   }));
   const overviewStats = current.stats;
   const sys = current.settings;
-  const perms = current.permissions?.USER ? current.permissions : emptyOverview.permissions;
   const log = current.auditLogs;
 
   const [q, setQ] = useState("");
@@ -520,66 +480,12 @@ export default function AdminPage() {
         </div>
       </Card>
 
-      <div className="grid items-start gap-6 lg:grid-cols-5">
-        {/* roles & permissions */}
-        <Card className="p-7 lg:col-span-3">
-          <SectionTitle num="Role based access control" title="Roles & permissions" />
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm sm:min-w-[420px]">
-              <thead>
-                <tr className="text-left text-[13px] sm:text-[15px] uppercase tracking-wider text-muted">
-                  <th className="pb-3 font-bold">Permission</th>
-                  <th className="pb-3 text-center font-bold">Super<span className="hidden sm:inline"> Admin</span></th>
-                  <th className="pb-3 text-center font-bold">User</th>
-                </tr>
-              </thead>
-              <tbody>
-                {permissionRows.map((r) => (
-                  <tr key={r.key} className="border-t border-line-soft">
-                    <td className="py-3 font-semibold">{r.label}</td>
-                    <td className="py-3 text-center"><Badge tone="green">Always</Badge></td>
-                    <td className="py-3">
-                      <div className="flex justify-center">
-                        <Toggle
-                          label={`${r.label} for User`}
-                          checked={perms.USER[r.key]}
-                          onChange={(v) => {
-                            const nextPerms: Matrix = { USER: { ...perms.USER, [r.key]: v } };
-                            const action = `${v ? "Granted" : "Revoked"} “${r.label}”`;
-                            if (!dbReady) {
-                              setFallbackState((s) => ({ ...s, permissions: nextPerms }));
-                              record(action, "Role: User");
-                              return;
-                            }
-                            mutateCache<AdminOverviewPayload>("/api/admin/overview", (prev) => ({
-                              ...prev,
-                              permissions: nextPerms,
-                            }));
-                            record(action, "Role: User");
-                            void apiFetch("/api/admin/settings", {
-                              method: "PATCH",
-                              json: { permissions: nextPerms, auditAction: action, auditTarget: "Role: User" },
-                            }).catch(() => {
-                              void revalidateKey("/api/admin/overview", true);
-                            });
-                          }}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-
-        <div className="space-y-6 lg:col-span-2">
+      <div className="grid items-start gap-6">
+        <div className="space-y-6">
           <Card className="p-7">
             <SectionTitle title="System settings" />
             <ul className="space-y-5">
               {[
-                { k: "registration", l: "Open registration", d: "Anyone can sign up" },
-                { k: "twoFactor", l: "Force 2-step login for admins", d: "Extra security" },
                 { k: "maintenance", l: "Maintenance mode", d: "Blocks all non-admin access" },
               ].map((s) => (
                 <li key={s.k} className="flex items-center justify-between gap-4">
@@ -589,7 +495,7 @@ export default function AdminPage() {
                   </div>
                   <Toggle
                     label={s.l}
-                    checked={sys[s.k as keyof typeof sys]}
+                    checked={sys.maintenance}
                     onChange={(v) => {
                       const action = `${v ? "Enabled" : "Disabled"} ${s.l}`;
                       if (!dbReady) {

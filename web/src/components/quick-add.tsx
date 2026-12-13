@@ -97,6 +97,7 @@ export function QuickAdd({
   const [remDays, setRemDays] = useState("7");
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("10:00");
+  const [eventType, setEventType] = useState<CalendarEvent["type"]>("meeting");
   const [saving, setSaving] = useState(false);
   const lockRef = useRef(false);
 
@@ -107,6 +108,7 @@ export function QuickAdd({
     setEventDate(todayIso());
     setStartTime("09:00");
     setEndTime("10:00");
+    setEventType("meeting");
     setCategory("Work");
     setFolder("Personal");
     setRemMode("date");
@@ -159,7 +161,7 @@ export function QuickAdd({
             title: title.trim(),
             startAt: toInstant(startTime),
             endAt: toInstant(endTime),
-            type: "meeting",
+            type: eventType,
           },
         });
         if (res?.event) {
@@ -333,6 +335,15 @@ export function QuickAdd({
         )}
         {kind === "event" && (
           <>
+            <Field label="Category">
+              <Select value={eventType} onChange={(e) => setEventType(e.target.value as CalendarEvent["type"])}>
+                <option value="meeting">Meeting</option>
+                <option value="focus">Focus</option>
+                <option value="personal">Personal</option>
+                <option value="appointment">Appointment</option>
+                <option value="block">Time block</option>
+              </Select>
+            </Field>
             <Field label="Date">
               <DateField aria-label="Event date" value={eventDate} onChange={setEventDate} />
             </Field>

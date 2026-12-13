@@ -14,9 +14,9 @@ export const currentUser = {
   name: "Tanzeel Naveed",
   first: "Tanzeel",
   email: "tanzeel@dailyplanner.app",
-  // Only a Super Admin sees the Super Admin page. Swap for the real role from the API.
-  role: "Super Admin" as "Super Admin" | "User",
-  isPrimarySuperAdmin: true,
+  // Offline fallback only: never grant admin. The real role comes from the API.
+  role: "User" as "Super Admin" | "User",
+  isPrimarySuperAdmin: false,
   status: "active" as const,
   city: "Lahore",
   timezone: "Asia/Karachi",

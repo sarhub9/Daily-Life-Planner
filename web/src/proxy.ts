@@ -10,6 +10,7 @@ const isProtectedRoute = createRouteMatcher([
   "/notes(.*)",
   "/analytics(.*)",
   "/notifications(.*)",
+  "/reminders(.*)",
   "/settings(.*)",
   "/account(.*)",
   "/admin(.*)",

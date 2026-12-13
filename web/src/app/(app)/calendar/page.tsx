@@ -381,6 +381,11 @@ function Calendar() {
           <p className={cn("flex items-center gap-2 text-sm font-bold", clash.size > 0 && "text-danger")}>
             <AlertTriangle size={20} /> {clash.size > 0 ? "Scheduling conflicts" : "No conflicts"}
           </p>
+          {clash.size === 0 && (
+            <p className="mt-2 text-sm text-ink-2">
+              Your schedule is clear. None of your events overlap.
+            </p>
+          )}
           <ul className="mt-2 space-y-1 text-xs text-ink-2">
             {events
               .filter((e) => clash.has(e.id))

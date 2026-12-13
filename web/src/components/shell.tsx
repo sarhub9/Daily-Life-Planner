@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlarmClock,
   Bell,
   BellRing,
   CalendarDays,
@@ -40,6 +41,7 @@ const nav = [
   { href: "/dashboard", label: "Dashboard", icon: House },
   { href: "/tasks", label: "Tasks", icon: SquareCheckBig },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/reminders", label: "Reminders", icon: AlarmClock },
   { href: "/habits", label: "Habits", icon: Flame },
   { href: "/goals", label: "Goals", icon: Target },
   { href: "/notes", label: "Notes & Journal", icon: NotebookText },

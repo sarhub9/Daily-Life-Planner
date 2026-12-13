@@ -2,7 +2,7 @@
 
 import { ArrowUpRight, Download } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { apiFetch } from "@/lib/api-client";
 import { invalidateCache } from "@/lib/data-cache";
@@ -12,7 +12,6 @@ import {
   Button,
   Card,
   Field,
-  Input,
   PageHeader,
   SectionTitle,
   Select,
@@ -20,16 +19,22 @@ import {
 
 export default function SettingsPage() {
   const { user, dbReady, refreshUser } = useAuth();
-  const [form, setForm] = useState<{ city?: string; timezone?: string }>({});
-  const city = form.city ?? user.city;
+  const [form, setForm] = useState<{ timezone?: string }>({});
   const timezone = form.timezone ?? (user.timezone || "Asia/Karachi");
+  const timezones = useMemo(() => {
+    const all =
+      typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+    const list = new Set(["UTC", ...all]);
+    list.add(timezone);
+    return [...list].sort((a, b) => a.localeCompare(b));
+  }, [timezone]);
   const [saved, setSaved] = useState(false);
 
   const savePreferences = async () => {
     if (dbReady) {
       await apiFetch("/api/users/me", {
         method: "PATCH",
-        json: { city, timezone },
+        json: { timezone },
       }).catch(() => undefined);
       await refreshUser();
       invalidateCache("/api/admin/overview");
@@ -85,16 +90,15 @@ export default function SettingsPage() {
           </div>
 
           <SectionTitle num="Planner" title="Regional preferences" />
-          <p className="mb-5 text-sm text-muted">These only affect how the app shows weather, dates, and reminders.</p>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="City (for weather)">
-              <Input value={city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
-            </Field>
+          <p className="mb-5 text-sm text-muted">This only affects how the app shows dates, events, and reminders.</p>
+          <div className="grid gap-5 sm:max-w-sm">
             <Field label="Timezone">
               <Select value={timezone} onChange={(e) => setForm((f) => ({ ...f, timezone: e.target.value }))}>
-                <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
-                <option value="UTC">UTC</option>
-                <option value="America/New_York">America/New_York</option>
+                {timezones.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz.replace(/_/g, " ")}
+                  </option>
+                ))}
               </Select>
             </Field>
           </div>
