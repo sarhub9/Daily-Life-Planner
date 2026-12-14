@@ -16,6 +16,16 @@ const patchGoalSchema = z.object({
     .optional(),
 });
 
+function parseDeadline(raw?: string | null): Date | null {
+  if (!raw || raw === "No deadline") return null;
+  const trimmed = raw.trim();
+  const hasYear = /\b\d{4}\b/.test(trimmed);
+  const candidate = hasYear ? trimmed : `${trimmed} ${new Date().getFullYear()}`;
+  const parsed = new Date(candidate);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 12, 0, 0));
+}
+
 export async function OPTIONS() {
   return corsOptions();
 }
@@ -50,7 +60,7 @@ export async function PATCH(
           ...(body.term !== undefined ? { term: body.term.toUpperCase() as "SHORT" | "LONG" } : {}),
           ...(body.target !== undefined ? { target: body.target } : {}),
           ...(body.deadline !== undefined
-            ? { deadline: body.deadline ? new Date(body.deadline) : null }
+            ? { deadline: parseDeadline(body.deadline) }
             : {}),
           ...(progress !== undefined ? { progress } : {}),
           version: { increment: 1 },

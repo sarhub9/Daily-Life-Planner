@@ -34,7 +34,7 @@ export async function GET(req: Request) {
       exportedAt: new Date().toISOString(),
       user: serializeUser(user),
       tasks: tasks.map(serializeTask),
-      events: events.map(serializeEvent),
+      events: events.map((e) => serializeEvent(e, { timeZone: user.timezone })),
       habits: habits.map(serializeHabit),
       goals: goals.map(serializeGoal),
       notes: notes.map(serializeNote),

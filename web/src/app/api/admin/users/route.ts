@@ -1,5 +1,7 @@
+import { clerkClient } from "@clerk/nextjs/server";
 import { z } from "zod";
-import { hashPassword, requireSuperAdmin } from "@/lib/server/auth";
+import { requireSuperAdmin } from "@/lib/server/auth";
+import { syncClerkPublicMetadata } from "@/lib/server/clerk-app-user";
 import { ApiError, corsOptions, handleApiError, jsonOk, parseBody } from "@/lib/server/http";
 import { formatRelativeTime, roleFromUi, roleToUi } from "@/lib/server/mappers";
 import { prisma } from "@/lib/server/prisma";
@@ -31,21 +33,39 @@ export async function POST(req: Request) {
       throw new ApiError("A user with this email already exists", 409);
     }
 
-    const passwordHash = await hashPassword(body.password);
     const statusMap = { active: "ACTIVE", suspended: "SUSPENDED", pending: "PENDING" } as const;
+    const status = statusMap[body.status];
+    const nameParts = body.name.trim().split(/\s+/);
+    const firstName = nameParts[0] || body.name;
+    const lastName = nameParts.slice(1).join(" ") || undefined;
 
     const created = await prisma.user.create({
       data: {
         name: body.name,
         email: body.email,
-        passwordHash,
         role: targetRole,
         isPrimarySuperAdmin: false,
-        status: statusMap[body.status],
+        status,
+        emailVerifiedAt: status === "ACTIVE" ? new Date() : null,
         notificationPref: { create: {} },
         dashboardPref: { create: {} },
       },
     });
+
+    const client = await clerkClient();
+    const clerkUser = await client.users.createUser({
+      emailAddress: [body.email],
+      firstName,
+      lastName,
+      password: body.password,
+      externalId: created.id,
+      skipPasswordChecks: false,
+    });
+    await prisma.user.update({
+      where: { id: created.id },
+      data: { clerkUserId: clerkUser.id },
+    });
+    await syncClerkPublicMetadata(clerkUser.id, { ...created, role: targetRole, status });
 
     await prisma.auditLog.create({
       data: {

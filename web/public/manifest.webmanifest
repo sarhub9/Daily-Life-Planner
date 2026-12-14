@@ -1,0 +1,14 @@
+{
+  "name": "Daily Life Planner",
+  "short_name": "Planner",
+  "description": "Tasks, calendar, habits, goals, notes and reminders in one place.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fef7ec",
+  "theme_color": "#f58a07",
+  "icons": [
+    { "src": "/favicon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/favicon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

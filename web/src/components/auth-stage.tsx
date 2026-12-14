@@ -86,20 +86,39 @@ function Illustration() {
   );
 }
 
-function Card({ children, width = 678, compact = false }: { children: ReactNode; width?: number; compact?: boolean }) {
+function Card({
+  children,
+  width = 678,
+  compact = false,
+  minHeight = 843,
+}: {
+  children: ReactNode;
+  width?: number;
+  compact?: boolean;
+  minHeight?: number;
+}) {
   return (
     <div
       className={`rounded-[48px] bg-white shadow-[0_30px_80px_-30px_rgba(180,110,20,0.22)] ${
         compact ? "px-[40px] pb-[44px] pt-[52px]" : "px-[48px] pb-[42px] pt-[71px]"
       }`}
-      style={{ width, minHeight: compact ? undefined : 843 }}
+      style={{ width, minHeight: compact ? undefined : minHeight }}
     >
       {children}
     </div>
   );
 }
 
-export function AuthStage({ children }: { children: ReactNode }) {
+export function AuthStage({
+  children,
+  panelSize = "default",
+  barePanel = false,
+}: {
+  children: ReactNode;
+  panelSize?: "default" | "large";
+  /** When true, skip the outer white card (e.g. Clerk brings its own). */
+  barePanel?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
@@ -114,7 +133,10 @@ export function AuthStage({ children }: { children: ReactNode }) {
 
   const wide = size.w >= 1000;
   const scale = wide ? Math.min(size.w / W, size.h / H) : Math.min(0.62, Math.max(0.45, size.w / 720));
-  const cardW = Math.min(678, Math.round((size.w - 32) / scale));
+  const designCardW = barePanel ? 520 : panelSize === "large" ? 748 : 678;
+  const designCardLeft = barePanel ? 920 : panelSize === "large" ? 752 : 772;
+  const designCardTop = barePanel ? 95 : 72;
+  const cardW = Math.min(designCardW, Math.round((size.w - 32) / scale));
 
   return (
     <div ref={ref} className={`fixed inset-0 bg-[#fef7ec] ${wide ? "overflow-hidden" : "overflow-y-auto overflow-x-hidden"}`}>
@@ -158,14 +180,25 @@ export function AuthStage({ children }: { children: ReactNode }) {
 
           <Illustration />
 
-          <div className="absolute left-[772px] top-[95px]">
-            <Card>{children}</Card>
-          </div>
+          {!barePanel && (
+            <div className="absolute" style={{ left: designCardLeft, top: designCardTop }}>
+              <Card width={designCardW} minHeight={panelSize === "large" ? 900 : 843}>
+                {children}
+              </Card>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Bare panel (Clerk): real, unscaled right column so the form stays full-size and scrolls on short screens */}
+      {size.w > 0 && wide && barePanel && (
+        <div className="absolute inset-y-0 right-0 w-[48%] overflow-y-auto">
+          <div className="flex min-h-full items-center justify-center px-6 py-8">{children}</div>
         </div>
       )}
 
       {size.w > 0 && !wide && (
-        <div className="relative flex min-h-full flex-col items-center overflow-hidden px-4 pb-8 pt-8">
+        <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-4 py-8">
           <div className="pointer-events-none absolute -left-24 -top-24 size-64 rounded-full bg-[#fde8c4]" />
           <div className="pointer-events-none absolute -right-28 top-40 size-60 rounded-full bg-[#fdeed4]" />
           <div className="relative mb-6 flex flex-col items-center text-center">
@@ -175,10 +208,15 @@ export function AuthStage({ children }: { children: ReactNode }) {
             </span>
             <span className="mt-1 text-[14px] text-[#55546a]">Plan smarter. Live better.</span>
           </div>
-          <div className="relative" style={{ zoom: scale }}>
-            <Card width={cardW} compact>
-              {children}
-            </Card>
+          <div
+            className="relative w-full max-w-[min(100%,28rem)]"
+            style={barePanel ? undefined : { zoom: scale }}
+          >
+            {barePanel ? children : (
+              <Card width={cardW} compact>
+                {children}
+              </Card>
+            )}
           </div>
         </div>
       )}

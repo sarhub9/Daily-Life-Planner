@@ -1,10 +1,12 @@
 "use client";
 
-import { Bell, Flame, Moon, Plus, Sun, Trophy, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Bell, Flame, Moon, Pencil, Plus, Sun, Trash2, Trophy, XCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { HabitsSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { invalidateCache, mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
@@ -12,6 +14,7 @@ import {
   Check,
   cn,
   Field,
+  IconButton,
   Input,
   Modal,
   PageHeader,
@@ -19,6 +22,7 @@ import {
   Segmented,
   Select,
   SectionTitle,
+  useConfirm,
 } from "@/components/ui";
 import { addDays, fmtShort } from "@/lib/date";
 import { habits as seed } from "@/lib/mock";
@@ -31,9 +35,19 @@ const routines = {
   anytime: { label: "Anytime", icon: Flame },
 } as const;
 
-function HabitRow({ h, onToggle }: { h: Habit; onToggle: () => void }) {
+function HabitRow({
+  h,
+  onToggle,
+  onEdit,
+  onDelete,
+}: {
+  h: Habit;
+  onToggle: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
   return (
-    <div className="flex items-center gap-5 rounded-2xl border border-line bg-[var(--glass)] backdrop-blur-lg p-5">
+    <div className="group flex items-center gap-4 rounded-2xl border border-line bg-[var(--glass)] p-5 backdrop-blur-lg">
       <span className="flex size-10 shrink-0 items-center justify-center text-ink-2">
         <HabitIcon name={h.icon} size={22} />
       </span>
@@ -48,6 +62,14 @@ function HabitRow({ h, onToggle }: { h: Habit; onToggle: () => void }) {
           )}
         </p>
       </div>
+      <div className="flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+        <IconButton label={`Edit ${h.name}`} className="size-7" onClick={onEdit}>
+          <Pencil size={15} />
+        </IconButton>
+        <IconButton label={`Delete ${h.name}`} className="size-7 text-danger hover:bg-danger/10" onClick={onDelete}>
+          <Trash2 size={15} />
+        </IconButton>
+      </div>
       <Badge tone="amber">
         <Flame size={15} style={{ color: "#eab308" }} /> {h.streak}
       </Badge>
@@ -58,36 +80,87 @@ function HabitRow({ h, onToggle }: { h: Habit; onToggle: () => void }) {
 
 function Habits() {
   const { dbReady } = useAuth();
-  const [habits, setHabits] = useState<Habit[]>(() => (dbReady ? [] : seed));
+  const [fallbackHabits, setFallbackHabits] = useState<Habit[]>(seed);
+  const { data, loading } = useCachedQuery<{ habits: Habit[] }>(
+    "/api/habits",
+    dbReady,
+    dbReady ? { habits: [] } : { habits: fallbackHabits },
+  );
+  const allHabits = dbReady ? data.habits : fallbackHabits;
+  const [searchQ, setSearchQ] = useState("");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) setSearchQ(q);
+  }, []);
+  const habits = useMemo(
+    () =>
+      !searchQ
+        ? allHabits
+        : allHabits.filter((h) => h.name.toLowerCase().includes(searchQ.toLowerCase())),
+    [allHabits, searchQ],
+  );
   const [range, setRange] = useState<"week" | "month">("month");
   const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" as Habit["routine"] });
 
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{ habits: Habit[] }>("/api/habits")
-        .then((res) => {
-          if (active) setHabits(res.habits);
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
+  const openEdit = (h: Habit) => {
+    setEditingId(h.id);
+    setDraft({ name: h.name, icon: h.icon, frequency: h.frequency, routine: h.routine });
+    setAdding(true);
+  };
+
+  const [confirm, confirmNode] = useConfirm();
+  const removeHabit = async (id: string) => {
+    const item = habits.find((x) => x.id === id);
+    if (!(await confirm({ title: "Delete habit?", message: `“${item?.name ?? "This habit"}” will be deleted permanently.` }))) return;
+    if (!dbReady) {
+      setFallbackHabits((hs) => hs.filter((h) => h.id !== id));
+      return;
+    }
+    mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+      habits: prev.habits.filter((h) => h.id !== id),
+    }));
+    mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      habits: prev.habits.filter((h) => h.id !== id),
+    }));
+    try {
+      await apiFetch(`/api/habits/${id}`, { method: "DELETE" });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/habits", true);
+      void revalidateKey("/api/dashboard", true);
+    }
+  };
 
   const toggle = async (id: string) => {
-    setHabits((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
-    if (dbReady) {
-      const res = await apiFetch<{ habit: Habit }>(`/api/habits/${id}/toggle`, { method: "POST" }).catch(() => null);
+    if (!dbReady) {
+      setFallbackHabits((hs) => hs.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)));
+      return;
+    }
+    mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)),
+    }));
+    mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      habits: prev.habits.map((h) => (h.id === id ? { ...h, doneToday: !h.doneToday } : h)),
+    }));
+    try {
+      const res = await apiFetch<{ habit: Habit }>(`/api/habits/${id}/toggle`, { method: "POST" });
       if (res?.habit) {
-        setHabits((hs) => hs.map((h) => (h.id === id ? res.habit : h)));
+        mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+          habits: prev.habits.map((h) => (h.id === id ? res.habit : h)),
+        }));
+        mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          habits: prev.habits.map((h) => (h.id === id ? res.habit : h)),
+        }));
       }
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/habits", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
 
@@ -116,21 +189,69 @@ function Habits() {
     (h) => activeDayCount(h) >= 4 && h.history.slice(-4, -1).every((v) => v === 0) && !h.doneToday,
   );
 
+  const [saving, setSaving] = useState(false);
   const add = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await addInner();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const addInner = async () => {
     if (!draft.name.trim()) return;
+    if (editingId) {
+      if (dbReady) {
+        const res = await apiFetch<{ habit: Habit }>(`/api/habits/${editingId}`, {
+          method: "PATCH",
+          json: draft,
+        }).catch(() => null);
+        if (res?.habit) {
+          mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+            habits: prev.habits.map((h) => (h.id === editingId ? res.habit : h)),
+          }));
+          mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            habits: prev.habits.map((h) => (h.id === editingId ? res.habit : h)),
+          }));
+          invalidateCache("/api/analytics");
+        }
+        setAdding(false);
+        setEditingId(null);
+        setDraft({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" });
+        return;
+      }
+      setFallbackHabits((hs) =>
+        hs.map((h) => (h.id === editingId ? { ...h, ...draft } : h)),
+      );
+      setAdding(false);
+      setEditingId(null);
+      setDraft({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" });
+      return;
+    }
+
     if (dbReady) {
       const res = await apiFetch<{ habit: Habit }>("/api/habits", {
         method: "POST",
         json: { ...draft, target: "1x" },
       }).catch(() => null);
       if (res?.habit) {
-        setHabits((hs) => [...hs, res.habit]);
+        mutateCache<{ habits: Habit[] }>("/api/habits", (prev) => ({
+          habits: [...prev.habits, res.habit],
+        }));
+        mutateCache<{ habits: Habit[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          habits: [...prev.habits, res.habit],
+        }));
+        invalidateCache("/api/analytics");
         setAdding(false);
         setDraft({ name: "", icon: "other" as HabitIconKey, frequency: "Daily", routine: "anytime" });
         return;
       }
+      return;
     }
-    setHabits((hs) => [
+    setFallbackHabits((hs) => [
       ...hs,
       {
         id: crypto.randomUUID(),
@@ -172,6 +293,10 @@ function Habits() {
         }
       />
 
+      {loading ? (
+        <HabitsSkeleton />
+      ) : (
+      <>
       <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
         <Card className="flex flex-col items-center gap-2 p-5 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
           <Ring value={habits.length ? Math.round((doneToday / habits.length) * 100) : 0} size={76} stroke={9}>
@@ -196,8 +321,15 @@ function Habits() {
             <Trophy size={17} className="text-ink-2" /> Longest streak
           </p>
           <p className="mt-2 text-3xl font-extrabold">
-            {habits.length ? Math.max(...habits.map((h) => h.best)) : 0}
-            <span className="ml-1 text-sm font-semibold text-muted">days</span>
+            {(() => {
+              const best = habits.length ? Math.max(...habits.map((h) => h.best)) : 0;
+              return (
+                <>
+                  {best}{" "}
+                  <span className="text-sm font-semibold text-muted">{best === 1 ? "day" : "days"}</span>
+                </>
+              );
+            })()}
           </p>
         </Card>
       </div>
@@ -223,7 +355,13 @@ function Habits() {
                 </h2>
                 <div className="space-y-2.5">
                   {list.map((h) => (
-                    <HabitRow key={h.id} h={h} onToggle={() => toggle(h.id)} />
+                    <HabitRow
+                      key={h.id}
+                      h={h}
+                      onToggle={() => toggle(h.id)}
+                      onEdit={() => openEdit(h)}
+                      onDelete={() => removeHabit(h.id)}
+                    />
                   ))}
                 </div>
               </section>
@@ -304,15 +442,21 @@ function Habits() {
           </div>
         </Card>
       </div>
+      </>
+      )}
 
+      {confirmNode}
       <Modal
         open={adding}
-        onClose={() => setAdding(false)}
-        title="New habit"
+        onClose={() => {
+          setAdding(false);
+          setEditingId(null);
+        }}
+        title={editingId ? "Edit habit" : "New habit"}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
-            <Button onClick={add} disabled={!draft.name.trim()}>Create habit</Button>
+            <Button variant="ghost" onClick={() => { setAdding(false); setEditingId(null); }}>Cancel</Button>
+            <Button onClick={add} loading={saving} disabled={!draft.name.trim()}>{editingId ? "Save changes" : "Create habit"}</Button>
           </>
         }
       >

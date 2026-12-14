@@ -1,15 +1,18 @@
 "use client";
 
-import { CalendarClock, Plus, Target } from "lucide-react";
+import { CalendarClock, Pencil, Plus, Target, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { GoalsSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { invalidateCache, mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
   Card,
   Check,
   Field,
+  IconButton,
   Input,
   Modal,
   PageHeader,
@@ -17,6 +20,7 @@ import {
   Ring,
   Segmented,
   Select,
+  useConfirm,
 } from "@/components/ui";
 import { goals as seed } from "@/lib/mock";
 import type { Goal } from "@/lib/types";
@@ -30,9 +34,22 @@ const catTone: Record<string, "amber" | "green" | "blue" | "violet" | "red" | "b
 
 export default function GoalsPage() {
   const { dbReady } = useAuth();
-  const [goals, setGoals] = useState<Goal[]>(() => (dbReady ? [] : seed));
+  const [fallbackGoals, setFallbackGoals] = useState<Goal[]>(seed);
+  const { data, loading } = useCachedQuery<{ goals: Goal[] }>(
+    "/api/goals",
+    dbReady,
+    dbReady ? { goals: [] } : { goals: fallbackGoals },
+  );
+  const goals = dbReady ? data.goals : fallbackGoals;
   const [term, setTerm] = useState<"all" | "short" | "long">("all");
+  const [searchQ, setSearchQ] = useState("");
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (q) setSearchQ(q);
+  }, []);
   const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState({
     title: "",
     category: "Career",
@@ -42,43 +59,102 @@ export default function GoalsPage() {
     milestonesText: "",
   });
 
-  useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    apiFetch<{ goals: Goal[] }>("/api/goals")
-      .then((res) => {
-        if (active) setGoals(res.goals);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [dbReady]);
+  const openEdit = (g: Goal) => {
+    setEditingId(g.id);
+    setDraft({
+      title: g.title,
+      category: g.category,
+      term: g.term,
+      target: g.target === "Not set" ? "" : g.target,
+      deadline: g.deadline === "No deadline" ? "" : g.deadline,
+      milestonesText: g.milestones.map((m) => m.title).join(", "),
+    });
+    setAdding(true);
+  };
 
-  const list = goals.filter((g) => term === "all" || g.term === term);
+  const [confirm, confirmNode] = useConfirm();
+  const removeGoal = async (id: string) => {
+    const item = goals.find((x) => x.id === id);
+    if (!(await confirm({ title: "Delete goal?", message: `“${item?.title ?? "This goal"}” will be deleted permanently.` }))) return;
+    if (!dbReady) {
+      setFallbackGoals((gs) => gs.filter((g) => g.id !== id));
+      return;
+    }
+    mutateCache<{ goals: Goal[] }>("/api/goals", (prev) => ({
+      goals: prev.goals.filter((g) => g.id !== id),
+    }));
+    mutateCache<{ goals: Goal[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      goals: prev.goals.filter((g) => g.id !== id),
+    }));
+    try {
+      await apiFetch(`/api/goals/${id}`, { method: "DELETE" });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/goals", true);
+      void revalidateKey("/api/dashboard", true);
+    }
+  };
+
+  const list = goals.filter(
+    (g) =>
+      (term === "all" || g.term === term) &&
+      (!searchQ || g.title.toLowerCase().includes(searchQ.toLowerCase())),
+  );
   const avg = goals.length ? Math.round(goals.reduce((a, g) => a + g.progress, 0) / goals.length) : 0;
   const achieved = goals.filter((g) => g.progress >= 100).length;
 
   const toggleMilestone = async (gid: string, mid: string) => {
-    setGoals((gs) =>
-      gs.map((g) => {
+    if (!dbReady) {
+      setFallbackGoals((gs) =>
+        gs.map((g) => {
+          if (g.id !== gid) return g;
+          const milestones = g.milestones.map((m) => (m.id === mid ? { ...m, done: !m.done } : m));
+          const progress = Math.round((milestones.filter((m) => m.done).length / milestones.length) * 100);
+          return { ...g, milestones, progress };
+        }),
+      );
+      return;
+    }
+    mutateCache<{ goals: Goal[] }>("/api/goals", (prev) => ({
+      goals: prev.goals.map((g) => {
         if (g.id !== gid) return g;
         const milestones = g.milestones.map((m) => (m.id === mid ? { ...m, done: !m.done } : m));
         const progress = Math.round((milestones.filter((m) => m.done).length / milestones.length) * 100);
         return { ...g, milestones, progress };
       }),
-    );
-    if (dbReady) {
+    }));
+    try {
       const res = await apiFetch<{ goal: Goal }>(`/api/goals/${gid}/milestones/${mid}/toggle`, {
         method: "POST",
-      }).catch(() => null);
+      });
       if (res?.goal) {
-        setGoals((gs) => gs.map((g) => (g.id === gid ? res.goal : g)));
+        mutateCache<{ goals: Goal[] }>("/api/goals", (prev) => ({
+          goals: prev.goals.map((g) => (g.id === gid ? res.goal : g)),
+        }));
+        mutateCache<{ goals: Goal[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          goals: prev.goals.map((g) => (g.id === gid ? res.goal : g)),
+        }));
       }
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/goals", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
 
+  const [saving, setSaving] = useState(false);
   const add = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await addInner();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const addInner = async () => {
     if (!draft.title.trim()) return;
     const parsedMilestones = draft.milestonesText
       .split(",")
@@ -86,6 +162,62 @@ export default function GoalsPage() {
       .filter(Boolean)
       .map((title) => ({ title, done: false }));
     const milestones = parsedMilestones.length ? parsedMilestones : [{ title: "First milestone", done: false }];
+    if (editingId) {
+      const existingGoal = goals.find((g) => g.id === editingId);
+      const mergedMilestones = parsedMilestones.length
+        ? parsedMilestones.map((m) => {
+            const prev = existingGoal?.milestones.find((em) => em.title === m.title);
+            return { title: m.title, done: prev?.done ?? false };
+          })
+        : [{ title: "First milestone", done: false }];
+      if (dbReady) {
+        const res = await apiFetch<{ goal: Goal }>(`/api/goals/${editingId}`, {
+          method: "PATCH",
+          json: {
+            title: draft.title,
+            category: draft.category,
+            term: draft.term,
+            target: draft.target || "Not set",
+            deadline: draft.deadline || null,
+            milestones: mergedMilestones,
+          },
+        }).catch(() => null);
+        if (res?.goal) {
+          mutateCache<{ goals: Goal[] }>("/api/goals", (prev) => ({
+            goals: prev.goals.map((g) => (g.id === editingId ? res.goal : g)),
+          }));
+          mutateCache<{ goals: Goal[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            goals: prev.goals.map((g) => (g.id === editingId ? res.goal : g)),
+          }));
+          invalidateCache("/api/analytics");
+        }
+        setAdding(false);
+        setEditingId(null);
+        setDraft({ title: "", category: "Career", term: "short", target: "", deadline: "", milestonesText: "" });
+        return;
+      }
+      setFallbackGoals((gs) =>
+        gs.map((g) =>
+          g.id === editingId
+            ? {
+                ...g,
+                title: draft.title,
+                category: draft.category,
+                term: draft.term,
+                target: draft.target || "Not set",
+                deadline: draft.deadline || "No deadline",
+                milestones: mergedMilestones.map((m) => ({ id: crypto.randomUUID(), ...m })),
+              }
+            : g,
+        ),
+      );
+      setAdding(false);
+      setEditingId(null);
+      setDraft({ title: "", category: "Career", term: "short", target: "", deadline: "", milestonesText: "" });
+      return;
+    }
+
     if (dbReady) {
       const res = await apiFetch<{ goal: Goal }>("/api/goals", {
         method: "POST",
@@ -99,13 +231,21 @@ export default function GoalsPage() {
         },
       }).catch(() => null);
       if (res?.goal) {
-        setGoals((gs) => [res.goal, ...gs]);
+        mutateCache<{ goals: Goal[] }>("/api/goals", (prev) => ({
+          goals: [res.goal, ...prev.goals],
+        }));
+        mutateCache<{ goals: Goal[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          goals: [res.goal, ...prev.goals],
+        }));
+        invalidateCache("/api/analytics");
         setAdding(false);
         setDraft({ title: "", category: "Career", term: "short", target: "", deadline: "", milestonesText: "" });
         return;
       }
+      return;
     }
-    setGoals((gs) => [
+    setFallbackGoals((gs) => [
       {
         id: crypto.randomUUID(),
         title: draft.title,
@@ -146,6 +286,10 @@ export default function GoalsPage() {
         }
       />
 
+      {loading ? (
+        <GoalsSkeleton />
+      ) : (
+      <>
       <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
         <Card className="col-span-2 flex items-center gap-5 p-5 sm:col-span-1 sm:p-5">
           <Ring value={avg} size={76} stroke={9}>
@@ -171,14 +315,37 @@ export default function GoalsPage() {
         </Card>
       </div>
 
+      {list.length === 0 ? (
+        <Card className="p-10 text-center">
+          <p className="text-base font-bold text-ink">
+            {goals.length === 0 ? "No goals yet" : "No matching goals"}
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            {goals.length === 0
+              ? "Create your first short-term or long-term goal to start tracking milestones."
+              : "Try switching the term filter or create a new goal."}
+          </p>
+          <Button className="mt-4" onClick={() => { setEditingId(null); setAdding(true); }}>
+            <Plus size={18} /> New goal
+          </Button>
+        </Card>
+      ) : (
       <div className="grid gap-5 md:grid-cols-2">
         {list.map((g) => (
-          <Card key={g.id} className="p-7">
+          <Card key={g.id} className="group p-7">
             <div className="mb-4 flex items-start justify-between gap-4">
-              <div>
-                <div className="mb-2 flex gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="mb-2 flex items-center gap-2">
                   <Badge tone={catTone[g.category] ?? "amber"}>{g.category}</Badge>
                   <Badge tone="gray">{g.term === "short" ? "Short term" : "Long term"}</Badge>
+                  <div className="ml-auto flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                    <IconButton label={`Edit ${g.title}`} className="size-7" onClick={() => openEdit(g)}>
+                      <Pencil size={15} />
+                    </IconButton>
+                    <IconButton label={`Delete ${g.title}`} className="size-7 text-danger hover:bg-danger/10" onClick={() => removeGoal(g.id)}>
+                      <Trash2 size={15} />
+                    </IconButton>
+                  </div>
                 </div>
                 <h2 className="text-lg font-extrabold leading-snug">{g.title}</h2>
                 <p className="mt-1 text-xs text-muted">
@@ -201,15 +368,19 @@ export default function GoalsPage() {
           </Card>
         ))}
       </div>
+      )}
+      </>
+      )}
 
+      {confirmNode}
       <Modal
         open={adding}
-        onClose={() => setAdding(false)}
-        title="New goal"
+        onClose={() => { setAdding(false); setEditingId(null); }}
+        title={editingId ? "Edit goal" : "New goal"}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
-            <Button onClick={add} disabled={!draft.title.trim()}>Create goal</Button>
+            <Button variant="ghost" onClick={() => { setAdding(false); setEditingId(null); }}>Cancel</Button>
+            <Button onClick={add} loading={saving} disabled={!draft.title.trim()}>{editingId ? "Save changes" : "Create goal"}</Button>
           </>
         }
       >
@@ -238,7 +409,7 @@ export default function GoalsPage() {
               <Input value={draft.target} onChange={(e) => setDraft({ ...draft, target: e.target.value })} placeholder="e.g. 24 books" />
             </Field>
             <Field label="Milestones">
-              <Input value={draft.milestonesText} onChange={(e) => setDraft({ ...draft, milestonesText: e.target.value })} placeholder="Draft, Review, Launch (comma separated)" />
+              <Input value={draft.milestonesText} onChange={(e) => setDraft({ ...draft, milestonesText: e.target.value })} placeholder="Outline, Draft, Ship" />
             </Field>
           </div>
         </div>

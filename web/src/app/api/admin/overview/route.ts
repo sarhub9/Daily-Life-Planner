@@ -1,7 +1,7 @@
 import { requireSuperAdmin } from "@/lib/server/auth";
 import { corsOptions, handleApiError, jsonOk } from "@/lib/server/http";
 import { formatRelativeTime, roleToUi } from "@/lib/server/mappers";
-import { prisma } from "@/lib/server/prisma";
+import { getPool } from "@/lib/server/prisma";
 
 export async function OPTIONS() {
   return corsOptions();
@@ -15,39 +15,77 @@ export async function GET(req: Request) {
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const sevenDaysAgo = new Date(startOfToday.getTime() - 6 * 86_400_000);
 
-    const [
-      users,
-      totalTasks,
-      activeTodayCount,
-      sessions,
-      recentUsers,
-      sysSetting,
-      auditLogs,
-    ] = await Promise.all([
-      prisma.user.findMany({
-        where: { deletedAt: null },
-        orderBy: [{ isPrimarySuperAdmin: "desc" }, { createdAt: "asc" }],
-        include: {
-          _count: {
-            select: {
-              sessions: { where: { revokedAt: null, expiresAt: { gt: now } } },
-            },
-          },
-        },
-      }),
-      prisma.task.count({ where: { deletedAt: null } }),
-      prisma.user.count({ where: { deletedAt: null, lastActiveAt: { gte: startOfToday } } }),
-      prisma.session.findMany({
-        where: { revokedAt: null, expiresAt: { gt: now } },
-        select: { platform: true, lastActiveAt: true },
-      }),
-      prisma.user.findMany({
-        where: { deletedAt: null, createdAt: { gte: sevenDaysAgo } },
-        select: { createdAt: true },
-      }),
-      prisma.systemSetting.findUnique({ where: { id: "global" } }),
-      prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 20 }),
-    ]);
+    // Execute all admin overview queries in a single PostgreSQL round-trip.
+    const { rows } = await getPool().query<{
+      users: Array<{
+        id: string;
+        name: string;
+        email: string;
+        role: "USER" | "SUPER_ADMIN";
+        isPrimarySuperAdmin: boolean;
+        status: "ACTIVE" | "SUSPENDED" | "PENDING";
+        lastActiveAt: string;
+        createdAt: string;
+        devices: number;
+      }>;
+      total_tasks: number;
+      sessions: Array<{ platform: "WEB" | "ANDROID" | "IOS" }>;
+      settings: {
+        registrationOpen: boolean;
+        twoFactorAdmins: boolean;
+        maintenanceMode: boolean;
+        permissions: unknown;
+      } | null;
+      audit_logs: Array<{
+        id: string;
+        actorName: string;
+        action: string;
+        target: string;
+        createdAt: string;
+      }>;
+    }>(
+      `SELECT
+        COALESCE((
+          SELECT json_agg(u_row) FROM (
+            SELECT
+              u.id, u.name, u.email, u.role, u."isPrimarySuperAdmin", u.status,
+              u."lastActiveAt", u."createdAt",
+              (
+                SELECT COUNT(*)::int FROM "Session" s
+                WHERE s."userId" = u.id AND s."revokedAt" IS NULL AND s."expiresAt" > NOW()
+              ) AS devices
+            FROM "User" u
+            WHERE u."deletedAt" IS NULL
+            ORDER BY u."isPrimarySuperAdmin" DESC, u."createdAt" ASC
+          ) u_row
+        ), '[]'::json) AS users,
+        (SELECT COUNT(*)::int FROM "Task" t WHERE t."deletedAt" IS NULL) AS total_tasks,
+        COALESCE((
+          SELECT json_agg(json_build_object('platform', s.platform))
+          FROM "Session" s
+          WHERE s."revokedAt" IS NULL AND s."expiresAt" > NOW()
+        ), '[]'::json) AS sessions,
+        (
+          SELECT row_to_json(sys) FROM "SystemSetting" sys WHERE sys.id = 'global' LIMIT 1
+        ) AS settings,
+        COALESCE((
+          SELECT json_agg(l_row) FROM (
+            SELECT id, "actorName", action, target, "createdAt"
+            FROM "AuditLog"
+            ORDER BY "createdAt" DESC
+            LIMIT 20
+          ) l_row
+        ), '[]'::json) AS audit_logs`,
+    );
+
+    const data = rows[0];
+    const users = data?.users ?? [];
+    const sessions = data?.sessions ?? [];
+    const auditLogs = data?.audit_logs ?? [];
+    const totalTasks = data?.total_tasks ?? 0;
+
+    const activeTodayCount = users.filter((u) => new Date(u.lastActiveAt) >= startOfToday).length;
+    const recentUsers = users.filter((u) => new Date(u.createdAt) >= sevenDaysAgo);
 
     const totalPlatformSessions = Math.max(sessions.length, 1);
     const platformCounts = { WEB: 0, ANDROID: 0, IOS: 0 };
@@ -59,12 +97,18 @@ export async function GET(req: Request) {
     const dailyActive = Array.from({ length: 7 }, (_, idx) => {
       const d = new Date(sevenDaysAgo.getTime() + idx * 86_400_000);
       const next = new Date(d.getTime() + 86_400_000);
-      const dau = users.filter((u) => u.lastActiveAt >= d && u.lastActiveAt < next).length;
-      const signups = recentUsers.filter((u) => u.createdAt >= d && u.createdAt < next).length;
+      const dau = users.filter((u) => {
+        const la = new Date(u.lastActiveAt);
+        return la >= d && la < next;
+      }).length;
+      const signups = recentUsers.filter((u) => {
+        const ca = new Date(u.createdAt);
+        return ca >= d && ca < next;
+      }).length;
       return { day: dayNames[d.getDay()], dau, signups };
     });
 
-    const settings = sysSetting ?? {
+    const settings = data?.settings ?? {
       registrationOpen: true,
       twoFactorAdmins: false,
       maintenanceMode: false,
@@ -102,9 +146,13 @@ export async function GET(req: Request) {
         role: roleToUi(u.role),
         isPrimarySuperAdmin: u.isPrimarySuperAdmin,
         status: u.status.toLowerCase() as "active" | "suspended" | "pending",
-        joined: u.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-        lastActive: formatRelativeTime(u.lastActiveAt),
-        devices: u._count.sessions,
+        joined: new Date(u.createdAt).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        }),
+        lastActive: formatRelativeTime(new Date(u.lastActiveAt)),
+        devices: u.devices,
       })),
       settings: {
         registration: settings.registrationOpen,
@@ -117,7 +165,7 @@ export async function GET(req: Request) {
         actor: l.actorName,
         action: l.action,
         target: l.target,
-        time: formatRelativeTime(l.createdAt),
+        time: formatRelativeTime(new Date(l.createdAt)),
       })),
     });
   } catch (err) {

@@ -17,10 +17,13 @@ const createGoalSchema = z.object({
 
 function parseDeadline(raw?: string | null): Date | null {
   if (!raw || raw === "No deadline") return null;
-  const parsed = new Date(raw);
-  if (!Number.isNaN(parsed.getTime())) return parsed;
-  const withYear = new Date(`${raw} ${new Date().getFullYear()}`);
-  return Number.isNaN(withYear.getTime()) ? null : withYear;
+  const trimmed = raw.trim();
+  const hasYear = /\b\d{4}\b/.test(trimmed);
+  const candidate = hasYear ? trimmed : `${trimmed} ${new Date().getFullYear()}`;
+  const parsed = new Date(candidate);
+  if (Number.isNaN(parsed.getTime())) return null;
+  // Store as UTC noon so calendar date never shifts across timezones.
+  return new Date(Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 12, 0, 0));
 }
 
 export async function OPTIONS() {

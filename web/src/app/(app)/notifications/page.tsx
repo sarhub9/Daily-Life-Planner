@@ -10,11 +10,15 @@ import {
   ListChecks,
   Mail,
   Moon,
+  Download,
   Smartphone,
+  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { apiFetch, notifyRefresh } from "@/lib/api-client";
+import { NotificationsSkeleton } from "@/components/skeletons";
+import { apiFetch } from "@/lib/api-client";
+import { mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Button,
   Card,
@@ -26,87 +30,194 @@ import {
   Select,
   Toggle,
 } from "@/components/ui";
+import { useVisibleNotifications } from "@/lib/notifications";
+import { notificationSupport, showSystemNotification } from "@/lib/system-notify";
 import { notifications as seed } from "@/lib/mock";
 import type { AppNotification } from "@/lib/types";
 
 const kindIcon = { reminder: AlarmClock, task: ListChecks, habit: Flame, system: Bell } as const;
 
+interface NotificationsPayload {
+  notifications: AppNotification[];
+  preferences: {
+    push: boolean;
+    email: boolean;
+    local: boolean;
+    tasks: boolean;
+    habits: boolean;
+    events: boolean;
+    digest: boolean;
+    quiet: boolean;
+    quietFrom: string;
+    quietTo: string;
+    defaultSnoozeMinutes: number;
+  };
+}
+
+const defaultPrefs = {
+  push: true,
+  email: true,
+  local: true,
+  tasks: true,
+  habits: true,
+  events: true,
+  digest: false,
+  quiet: true,
+  quietFrom: "22:00",
+  quietTo: "07:00",
+  defaultSnoozeMinutes: 10,
+};
+
 export default function NotificationsPage() {
   const { dbReady } = useAuth();
-  const [items, setItems] = useState<AppNotification[]>(() => (dbReady ? [] : seed));
-  const [prefs, setPrefs] = useState({
-    push: true,
-    email: true,
-    local: true,
-    tasks: true,
-    habits: true,
-    events: true,
-    digest: false,
-    quiet: true,
-  });
-  const [quiet, setQuiet] = useState({ from: "22:00", to: "07:00" });
-  const [snoozeDefault, setSnoozeDefault] = useState("10");
+  const [fallbackItems, setFallbackItems] = useState<AppNotification[]>(seed);
+  const [fallbackPrefs, setFallbackPrefs] = useState(defaultPrefs);
+  const { data, loading } = useCachedQuery<NotificationsPayload>(
+    "/api/notifications",
+    dbReady,
+    dbReady ? { notifications: [], preferences: defaultPrefs } : { notifications: fallbackItems, preferences: fallbackPrefs },
+  );
+  const allItems = dbReady ? data.notifications : fallbackItems;
+  const items = useVisibleNotifications(allItems);
+  const prefState = dbReady ? data.preferences : fallbackPrefs;
+  const prefs = {
+    push: prefState.push,
+    email: prefState.email,
+    local: prefState.local,
+    tasks: prefState.tasks,
+    habits: prefState.habits,
+    events: prefState.events,
+    digest: prefState.digest,
+    quiet: prefState.quiet,
+  };
+  const quiet = { from: prefState.quietFrom, to: prefState.quietTo };
+  const snoozeDefault = String(prefState.defaultSnoozeMinutes);
   const [snooze, setSnooze] = useState<string | null>(null);
-
+  const [perm, setPerm] = useState<ReturnType<typeof notificationSupport>>("default");
+  const [installEvt, setInstallEvt] = useState<(Event & { prompt: () => Promise<void> }) | null>(null);
+  const [installed, setInstalled] = useState(false);
   useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{
-        notifications: AppNotification[];
-        preferences: typeof prefs & { quietFrom: string; quietTo: string; defaultSnoozeMinutes: number };
-      }>("/api/notifications")
-        .then((res) => {
-          if (!active) return;
-          setItems(res.notifications);
-          setPrefs({
-            push: res.preferences.push,
-            email: res.preferences.email,
-            local: res.preferences.local,
-            tasks: res.preferences.tasks,
-            habits: res.preferences.habits,
-            events: res.preferences.events,
-            digest: res.preferences.digest,
-            quiet: res.preferences.quiet,
-          });
-          setQuiet({ from: res.preferences.quietFrom, to: res.preferences.quietTo });
-          setSnoozeDefault(String(res.preferences.defaultSnoozeMinutes));
-        })
-        .catch(() => undefined);
+    setPerm(notificationSupport());
+    setInstalled(window.matchMedia("(display-mode: standalone)").matches);
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallEvt(e as Event & { prompt: () => Promise<void> });
     };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
+    const onInstalled = () => setInstalled(true);
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
     return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
     };
-  }, [dbReady]);
+  }, []);
+
+  const allowAlerts = async () => {
+    if (typeof Notification === "undefined") return;
+    const res = await Notification.requestPermission();
+    setPerm(res);
+    if (res === "granted") {
+      void showSystemNotification("Alerts are on 🎉", "You'll get reminders on this device.", "welcome");
+    }
+  };
+  const installApp = async () => {
+    if (!installEvt) return;
+    await installEvt.prompt();
+    setInstallEvt(null);
+  };
 
   const set = (k: keyof typeof prefs) => (v: boolean) => {
-    setPrefs((p) => ({ ...p, [k]: v }));
-    if (dbReady) {
-      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { [k]: v } }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackPrefs((p) => ({ ...p, [k]: v }));
+      return;
     }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      preferences: { ...prev.preferences, [k]: v },
+    }));
+    void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { [k]: v } }).catch(() => {
+      void revalidateKey("/api/notifications", true);
+    });
   };
   const unread = items.filter((i) => i.unread).length;
 
   const markAllRead = async () => {
-    setItems((is) => is.map((i) => ({ ...i, unread: false })));
-    if (dbReady) {
-      await apiFetch("/api/notifications/read-all", { method: "POST" }).catch(() => undefined);
-      notifyRefresh();
+    if (!dbReady) {
+      setFallbackItems((is) => is.map((i) => ({ ...i, unread: false })));
+      return;
+    }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((i) => ({ ...i, unread: false })),
+    }));
+    try {
+      await apiFetch("/api/notifications/read-all", { method: "POST" });
+    } catch {
+      void revalidateKey("/api/notifications", true);
     }
   };
 
   const snoozeItem = async (id: string, label: string) => {
     setSnooze(id + label);
     const mins = label === "10 min" ? 10 : label === "1 hour" ? 60 : 1440;
-    if (dbReady) {
-      await apiFetch(`/api/notifications/${id}`, {
-        method: "PATCH",
-        json: { snoozeMinutes: mins, unread: false },
-      }).catch(() => undefined);
+    const until = new Date(Date.now() + mins * 60_000).toISOString();
+    if (!dbReady) {
+      setFallbackItems((is) => is.map((i) => (i.id === id ? { ...i, unread: true, snoozedUntil: until } : i)));
+      return;
     }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((i) => (i.id === id ? { ...i, unread: true, snoozedUntil: until } : i)),
+    }));
+    await apiFetch(`/api/notifications/${id}`, {
+      method: "PATCH",
+      json: { snoozeMinutes: mins },
+    }).catch(() => {
+      void revalidateKey("/api/notifications", true);
+    });
+  };
+
+  const markRead = async (id: string) => {
+    if (!dbReady) {
+      setFallbackItems((is) => is.map((i) => (i.id === id ? { ...i, unread: false } : i)));
+      return;
+    }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((i) => (i.id === id ? { ...i, unread: false } : i)),
+    }));
+    await apiFetch(`/api/notifications/${id}`, { method: "PATCH", json: { unread: false } }).catch(() => {
+      void revalidateKey("/api/notifications", true);
+    });
+  };
+
+  const dismiss = async (id: string) => {
+    if (!dbReady) {
+      setFallbackItems((is) => is.filter((i) => i.id !== id));
+      return;
+    }
+    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+      ...prev,
+      notifications: prev.notifications.filter((i) => i.id !== id),
+    }));
+    await apiFetch(`/api/notifications/${id}`, { method: "DELETE" }).catch(() => {
+      void revalidateKey("/api/notifications", true);
+    });
+  };
+
+  // Hide the "snoozed" banner after a few seconds.
+  useEffect(() => {
+    if (!snooze) return;
+    const t = setTimeout(() => setSnooze(null), 4000);
+    return () => clearTimeout(t);
+  }, [snooze]);
+
+  // Push / local channels: ask the browser for permission when switched on.
+  const setChannel = (k: keyof typeof prefs) => (v: boolean) => {
+    if (v && (k === "push" || k === "local") && typeof Notification !== "undefined" && Notification.permission === "default") {
+      void Notification.requestPermission();
+    }
+    set(k)(v);
   };
 
   return (
@@ -126,9 +237,17 @@ export default function NotificationsPage() {
         }
       />
 
+      {loading ? (
+        <NotificationsSkeleton />
+      ) : (
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <Card className="p-7 lg:col-span-3">
           <SectionTitle title={`Inbox${unread ? ` · ${unread} new` : ""}`} />
+          {items.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted">
+              You&apos;re all caught up — no notifications right now.
+            </p>
+          ) : (
           <ul className="space-y-2.5">
             {items.map((n) => {
               const Icon = kindIcon[n.kind];
@@ -141,7 +260,11 @@ export default function NotificationsPage() {
                   )}
                 >
                   <IconChip color={pickIconColor(n.title.length)}><Icon size={20} /></IconChip>
-                  <div className="min-w-0 flex-1">
+                  <div
+                    className="min-w-0 flex-1"
+                    onClick={() => n.unread && void markRead(n.id)}
+                    title={n.unread ? "Click to mark as read" : undefined}
+                  >
                     <p className="text-sm font-bold">{n.title}</p>
                     <p className="text-xs text-muted">{n.body} · {n.time}</p>
                     {n.kind === "reminder" && (
@@ -160,10 +283,20 @@ export default function NotificationsPage() {
                     )}
                   </div>
                   {n.unread && <span className="mt-1.5 size-2.5 rounded-full bg-amber-500" />}
+                  <button
+                    type="button"
+                    aria-label="Dismiss notification"
+                    title="Dismiss"
+                    onClick={() => void dismiss(n.id)}
+                    className="-mr-1 -mt-1 rounded-full p-1.5 text-muted transition hover:bg-black/5 hover:text-ink"
+                  >
+                    <X size={16} />
+                  </button>
                 </li>
               );
             })}
           </ul>
+          )}
           {snooze && (
             <p className="mt-4 rounded-2xl bg-success/10 px-4 py-2.5 text-xs font-semibold text-success">
               Reminder snoozed. You&apos;ll be notified again soon.
@@ -172,6 +305,46 @@ export default function NotificationsPage() {
         </Card>
 
         <div className="space-y-6 lg:col-span-2">
+          <Card className="p-7">
+            <SectionTitle title="This device" />
+            <p className="mb-4 text-xs text-muted">
+              Get reminders as real Windows / phone notifications, even from the installed app.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {perm === "unsupported" ? (
+                <p className="text-xs font-semibold text-danger">This browser doesn&apos;t support notifications.</p>
+              ) : perm === "granted" ? (
+                <Button
+                  variant="outline"
+                  onClick={() => void showSystemNotification("Test notification", "Alerts are working on this device.", "test")}
+                >
+                  <BellRing size={18} /> Send test
+                </Button>
+              ) : perm === "denied" ? (
+                <p className="text-xs font-semibold text-danger">
+                  Notifications are blocked. Allow them from the lock icon in the address bar, then reload.
+                </p>
+              ) : (
+                <Button onClick={() => void allowAlerts()}>
+                  <BellRing size={18} /> Allow notifications
+                </Button>
+              )}
+              {!installed && installEvt && (
+                <Button variant="outline" onClick={() => void installApp()}>
+                  <Download size={18} /> Install app
+                </Button>
+              )}
+            </div>
+            {perm === "granted" && (
+              <p className="mt-3 text-xs font-semibold text-success">Notifications are enabled on this device.</p>
+            )}
+            {!installed && !installEvt && (
+              <p className="mt-3 text-xs text-muted">
+                To install: on Windows use the install icon in the address bar; on iPhone use Share → Add to Home Screen; on Android use menu → Install app.
+              </p>
+            )}
+          </Card>
+
           <Card className="p-7">
             <SectionTitle title="Channels" />
             <ul className="space-y-5">
@@ -186,7 +359,7 @@ export default function NotificationsPage() {
                     <p className="text-sm font-bold">{c.l}</p>
                     <p className="text-xs text-muted">{c.d}</p>
                   </div>
-                  <Toggle label={c.l} checked={prefs[c.k as keyof typeof prefs]} onChange={set(c.k as keyof typeof prefs)} />
+                  <Toggle label={c.l} checked={prefs[c.k as keyof typeof prefs]} onChange={setChannel(c.k as keyof typeof prefs)} />
                 </li>
               ))}
             </ul>
@@ -221,10 +394,17 @@ export default function NotificationsPage() {
                   value={quiet.from}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setQuiet({ ...quiet, from: val });
-                    if (dbReady) {
-                      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietFrom: val } }).catch(() => undefined);
+                    if (!dbReady) {
+                      setFallbackPrefs((p) => ({ ...p, quietFrom: val }));
+                      return;
                     }
+                    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+                      ...prev,
+                      preferences: { ...prev.preferences, quietFrom: val },
+                    }));
+                    void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietFrom: val } }).catch(() => {
+                      void revalidateKey("/api/notifications", true);
+                    });
                   }}
                   className="mt-1.5"
                 />
@@ -235,10 +415,17 @@ export default function NotificationsPage() {
                   value={quiet.to}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setQuiet({ ...quiet, to: val });
-                    if (dbReady) {
-                      void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietTo: val } }).catch(() => undefined);
+                    if (!dbReady) {
+                      setFallbackPrefs((p) => ({ ...p, quietTo: val }));
+                      return;
                     }
+                    mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+                      ...prev,
+                      preferences: { ...prev.preferences, quietTo: val },
+                    }));
+                    void apiFetch("/api/notifications/preferences", { method: "PATCH", json: { quietTo: val } }).catch(() => {
+                      void revalidateKey("/api/notifications", true);
+                    });
                   }}
                   className="mt-1.5"
                 />
@@ -248,14 +435,21 @@ export default function NotificationsPage() {
               <Select
                 value={snoozeDefault}
                 onChange={(e) => {
-                  const val = e.target.value;
-                  setSnoozeDefault(val);
-                  if (dbReady) {
-                    void apiFetch("/api/notifications/preferences", {
-                      method: "PATCH",
-                      json: { defaultSnoozeMinutes: Number(val) },
-                    }).catch(() => undefined);
+                  const val = Number(e.target.value);
+                  if (!dbReady) {
+                    setFallbackPrefs((p) => ({ ...p, defaultSnoozeMinutes: val }));
+                    return;
                   }
+                  mutateCache<NotificationsPayload>("/api/notifications", (prev) => ({
+                    ...prev,
+                    preferences: { ...prev.preferences, defaultSnoozeMinutes: val },
+                  }));
+                  void apiFetch("/api/notifications/preferences", {
+                    method: "PATCH",
+                    json: { defaultSnoozeMinutes: val },
+                  }).catch(() => {
+                    void revalidateKey("/api/notifications", true);
+                  });
                 }}
                 className="mt-1.5"
               >
@@ -268,6 +462,7 @@ export default function NotificationsPage() {
           </Card>
         </div>
       </div>
+      )}
     </>
   );
 }

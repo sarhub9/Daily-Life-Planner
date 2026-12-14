@@ -1,9 +1,10 @@
 "use client";
 
 import { ArrowUpRight, Download, Flame, Target } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { apiFetch } from "@/lib/api-client";
+import { AnalyticsSkeleton } from "@/components/skeletons";
+import { useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
@@ -72,52 +73,81 @@ function scoreSignal(v: number) {
   return { color: "#c4161c", label: "Low" };
 }
 
-export default function AnalyticsPage() {
-  const { dbReady } = useAuth();
-  const [range, setRange] = useState<"week" | "month">("week");
-  const [weeklyScores, setWeeklyScores] = useState(() => (dbReady ? [] : mockWeeklyScores));
-  const [monthlyTrend, setMonthlyTrend] = useState(() => (dbReady ? [40, 40] : mockMonthlyTrend));
-  const [timeDistribution, setTimeDistribution] = useState(() => (dbReady ? [] : mockTimeDistribution));
-  const [habits, setHabits] = useState<Habit[]>(() => (dbReady ? [] : mockHabits));
-  const [consistency, setConsistency] = useState(() =>
-    dbReady
-      ? 0
-      : Math.round(
-          (mockHabits.reduce((a, h) => a + h.history.reduce((x, y) => x + y, 0), 0) /
-            (mockHabits.length * 28)) *
-            100,
-        ),
-  );
-  const [goalRate, setGoalRate] = useState(() =>
-    dbReady ? 0 : Math.round(mockGoals.reduce((a, g) => a + g.progress, 0) / mockGoals.length),
-  );
+interface AnalyticsPayload {
+  weeklyScores: typeof mockWeeklyScores;
+  scoreDelta?: number;
+  monthlyTrend: number[];
+  timeDistribution: typeof mockTimeDistribution;
+  habitConsistency: number;
+  goalRate: number;
+  habits: Habit[];
+}
 
-  useEffect(() => {
-    if (!dbReady) return;
-    void apiFetch<{
-      weeklyScores: typeof mockWeeklyScores;
-      monthlyTrend: number[];
-      timeDistribution: typeof mockTimeDistribution;
-      habitConsistency: number;
-      goalRate: number;
-      habits: Habit[];
-    }>("/api/analytics")
-      .then((res) => {
-        setWeeklyScores(res.weeklyScores);
-        setMonthlyTrend(res.monthlyTrend);
-        setTimeDistribution(res.timeDistribution);
-        setConsistency(res.habitConsistency);
-        setGoalRate(res.goalRate);
-        setHabits(res.habits);
-      })
-      .catch(() => undefined);
-  }, [dbReady]);
+const mockAnalytics: AnalyticsPayload = {
+  weeklyScores: mockWeeklyScores,
+  scoreDelta: 6,
+  monthlyTrend: mockMonthlyTrend,
+  timeDistribution: mockTimeDistribution,
+  habitConsistency: Math.round(
+    (mockHabits.reduce((a, h) => a + h.history.reduce((x, y) => x + y, 0), 0) /
+      (mockHabits.length * 28)) *
+      100,
+  ),
+  goalRate: Math.round(mockGoals.reduce((a, g) => a + g.progress, 0) / mockGoals.length),
+  habits: mockHabits,
+};
+
+const emptyAnalytics: AnalyticsPayload = {
+  weeklyScores: [],
+  scoreDelta: 0,
+  monthlyTrend: [0, 0],
+  timeDistribution: [],
+  habitConsistency: 0,
+  goalRate: 0,
+  habits: [],
+};
+
+export default function AnalyticsPage() {
+  const { dbReady, user } = useAuth();
+  const [range, setRange] = useState<"week" | "month">("week");
+  const [exporting, setExporting] = useState<string | null>(null);
+
+  const { data, loading } = useCachedQuery<AnalyticsPayload>(
+    "/api/analytics",
+    dbReady,
+    dbReady ? emptyAnalytics : mockAnalytics,
+  );
+  const { weeklyScores, scoreDelta, monthlyTrend, timeDistribution, habits, habitConsistency: consistency, goalRate } =
+    dbReady ? data : mockAnalytics;
 
   const avg = weeklyScores.length
     ? Math.round(weeklyScores.reduce((a, d) => a + d.score, 0) / weeklyScores.length)
     : 0;
   const best = weeklyScores.reduce((m, d) => (d.score > m.score ? d : m), weeklyScores[0] ?? { day: "Mon", score: 0, tasks: 0 });
   const totalTasks = weeklyScores.reduce((a, d) => a + d.tasks, 0);
+
+  const makePdf = async (kind: "full" | "week" | "month" | "time") => {
+    if (exporting) return;
+    setExporting(kind);
+    try {
+      const { downloadReport } = await import("@/lib/pdf-report");
+      downloadReport(kind, {
+        userName: user?.name,
+        avg,
+        scoreDelta: scoreDelta ?? 0,
+        totalTasks,
+        consistency,
+        goalRate,
+        best: { day: best.day, score: best.score },
+        weeklyScores,
+        monthlyTrend,
+        timeDistribution,
+        habits: habits.map((h) => ({ name: h.name, streak: h.streak, history: h.history, doneToday: h.doneToday })),
+      });
+    } finally {
+      setExporting(null);
+    }
+  };
 
   // trend line (0..100 scale)
   const W = 560, H = 190, PL = 34, PR = 16, PT = 16, PB = 26;
@@ -145,13 +175,23 @@ export default function AnalyticsPage() {
                 { value: "month", label: "Monthly" },
               ]}
             />
-            <Button variant="outline">
-              <Download size={19} /> Export report
+            <Button
+              variant="outline"
+              type="button"
+              loading={exporting === "full"}
+              disabled={loading || !!exporting}
+              onClick={() => void makePdf("full")}
+            >
+              <Download size={19} /> {exporting === "full" ? "Preparing PDF…" : "Export PDF"}
             </Button>
           </>
         }
       />
 
+      {loading ? (
+        <AnalyticsSkeleton />
+      ) : (
+      <>
       <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:gap-4 lg:grid-cols-4">
         <Card className="col-span-2 flex items-center gap-5 p-5 sm:p-5 lg:col-span-1">
           <Ring value={avg} size={72} stroke={8}>
@@ -159,7 +199,16 @@ export default function AnalyticsPage() {
           </Ring>
           <div>
             <p className="text-sm font-bold">Productivity score</p>
-            <Badge tone="green"><ArrowUpRight size={15} /> +6 vs last week</Badge>
+            {(() => {
+              const delta = scoreDelta ?? 0;
+              if (delta > 0) {
+                return <Badge tone="green"><ArrowUpRight size={15} /> +{delta} vs last week</Badge>;
+              }
+              if (delta < 0) {
+                return <Badge tone="red">{delta} vs last week</Badge>;
+              }
+              return <Badge tone="gray">No change vs last week</Badge>;
+            })()}
           </div>
         </Card>
         <Card className="p-5 sm:p-5">
@@ -300,25 +349,35 @@ export default function AnalyticsPage() {
 
         <Card className="p-7 lg:col-span-2">
           <SectionTitle num="Time distribution" title="Where your time goes" />
-          <div className="flex flex-wrap items-center gap-6">
-            <Donut data={timeDistribution} />
-            <ul className="flex-1 space-y-2.5 text-sm">
-              {timeDistribution.map((d) => (
-                <li key={d.label} className="flex items-center gap-2">
-                  <span className="size-3 rounded-full" style={{ background: grad(d.color) }} />
-                  <span className="font-semibold">{d.label}</span>
-                  <span className="ml-auto font-bold text-ink-2">{d.value}%</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {timeDistribution.length === 0 ? (
+            <p className="text-sm text-muted">No calendar events in your account yet—time split will appear once you add events.</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-6">
+              <Donut data={timeDistribution} />
+              <ul className="flex-1 space-y-2.5 text-sm">
+                {timeDistribution.map((d) => (
+                  <li key={d.label} className="flex items-center gap-2">
+                    <span className="size-3 rounded-full" style={{ background: grad(d.color) }} />
+                    <span className="font-semibold">{d.label}</span>
+                    <span className="ml-auto font-bold text-ink-2">{d.value}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
 
         <Card className="p-7 lg:col-span-3">
           <SectionTitle num="Habit consistency" title="By habit" />
           <div className="space-y-5">
             {habits.map((h) => {
-              const rate = Math.round((h.history.reduce((a, b) => a + b, 0) / (h.history.length || 1)) * 100);
+              const today = new Date();
+              const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+              const created = h.createdAt ? new Date(h.createdAt) : today;
+              const createdStart = new Date(created.getFullYear(), created.getMonth(), created.getDate()).getTime();
+              const activeDays = Math.min(h.history.length || 28, Math.max(1, Math.floor((todayStart - createdStart) / 86_400_000) + 1));
+              const slice = h.history.slice(-activeDays);
+              const rate = Math.round((slice.reduce((a, b) => a + b, 0) / (slice.length || 1)) * 100);
               return (
                 <div key={h.id}>
                   <div className="mb-1.5 flex justify-between text-sm">
@@ -332,25 +391,52 @@ export default function AnalyticsPage() {
           </div>
         </Card>
 
+        {habits.length > 0 && (
         <Card className="p-7 lg:col-span-2">
           <SectionTitle num="Reports" title="Weekly & monthly summaries" />
           <ul className="space-y-4">
             {[
-              ["Week 49 report", "82% tasks · 5 habits streaks"],
-              ["Week 48 report", "76% tasks · 4 habits streaks"],
-              ["November report", "Best month so far"],
-            ].map(([t, s]) => (
-              <li key={t} className="flex items-center gap-4 rounded-2xl border border-line bg-[var(--glass)] backdrop-blur-lg p-3">
+              {
+                kind: "week" as const,
+                title: "This week summary",
+                subtitle: `${totalTasks} tasks done · ${consistency}% habit consistency`,
+              },
+              {
+                kind: "month" as const,
+                title: "Monthly trend report",
+                subtitle: `${goalRate}% goal achievement · avg score ${avg}`,
+              },
+              {
+                kind: "time" as const,
+                title: "Time & focus summary",
+                subtitle: timeDistribution[0]
+                  ? `Top focus: ${timeDistribution[0].label} (${timeDistribution[0].value}%)`
+                  : "No scheduled time blocks yet",
+              },
+            ].map((item) => (
+              <li key={item.title} className="flex items-center gap-4 rounded-2xl border border-line bg-[var(--glass)] backdrop-blur-lg p-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold">{t}</p>
-                  <p className="text-xs text-muted">{s}</p>
+                  <p className="text-sm font-bold">{item.title}</p>
+                  <p className="text-xs text-muted">{item.subtitle}</p>
                 </div>
-                <Button variant="ghost" size="sm"><Download size={17} /> PDF</Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  loading={exporting === item.kind}
+                  disabled={!!exporting}
+                  onClick={() => void makePdf(item.kind)}
+                >
+                  <Download size={17} /> PDF
+                </Button>
               </li>
             ))}
           </ul>
         </Card>
+        )}
       </div>
+      </>
+      )}
     </>
   );
 }

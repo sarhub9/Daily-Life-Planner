@@ -6,23 +6,26 @@ import {
   ChevronDown,
   Copy,
   Link2,
+  Loader2,
   Paperclip,
   Pencil,
   Plus,
-  Repeat,
   Search,
   Trash2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ClientOnly } from "@/components/client-only";
+import { TasksSkeleton } from "@/components/skeletons";
 import { apiFetch } from "@/lib/api-client";
+import { invalidateCache, mutateCache, revalidateKey, useCachedQuery } from "@/lib/data-cache";
 import {
   Badge,
   Button,
   Card,
   Check,
   cn,
+  DateField,
   Field,
   IconButton,
   Input,
@@ -33,6 +36,7 @@ import {
   Segmented,
   Select,
   Textarea,
+  useConfirm,
 } from "@/components/ui";
 import { grad } from "@/lib/color";
 import { dueLabel } from "@/lib/date";
@@ -59,12 +63,31 @@ const blank = (): Task => ({
   attachments: 0,
 });
 
+function taskDueInputValue(t: Task): string {
+  if (t.dueDate) {
+    const d = new Date(t.dueDate);
+    if (!Number.isNaN(d.getTime())) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+  }
+  const d = new Date();
+  d.setDate(d.getDate() + (t.dueOffset ?? 0));
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 function TaskCard({
   t,
   onToggle,
   onEdit,
   onDup,
   onDel,
+  duping,
   compact,
   draggable,
 }: {
@@ -73,6 +96,7 @@ function TaskCard({
   onEdit: () => void;
   onDup: () => void;
   onDel: () => void;
+  duping?: boolean;
   compact?: boolean;
   draggable?: boolean;
 }) {
@@ -83,13 +107,14 @@ function TaskCard({
     <div
       draggable={draggable}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
+      onClick={onEdit}
       className={cn(
-        "group relative rounded-2xl border border-line bg-[var(--glass)] p-5 backdrop-blur-lg transition hover:-translate-y-px hover:border-[color:var(--amber-600)] hover:shadow-card",
+        "group relative cursor-pointer rounded-2xl border border-line bg-[var(--glass)] p-5 backdrop-blur-lg transition hover:-translate-y-px hover:border-[color:var(--amber-600)] hover:shadow-card",
         draggable && "cursor-grab active:cursor-grabbing",
       )}
     >
       <div className="flex items-start gap-4">
-        <div className="pt-0.5">
+        <div className="pt-0.5" onClick={(e) => e.stopPropagation()}>
           <Check checked={done} onChange={onToggle} label={`Complete ${t.title}`} />
         </div>
         <div className="min-w-0 flex-1">
@@ -133,11 +158,6 @@ function TaskCard({
             ))}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-4 text-[13px] sm:text-[15px] text-muted">
-            {t.recurring && (
-              <span className="flex items-center gap-1">
-                <Repeat size={15} /> {t.recurring}
-              </span>
-            )}
             {t.attachments > 0 && (
               <span className="flex items-center gap-1">
                 <Paperclip size={15} /> {t.attachments}
@@ -150,8 +170,12 @@ function TaskCard({
             )}
             {t.subtasks.length > 0 && (
               <button
-                onClick={() => setOpen((o) => !o)}
-                className="flex items-center gap-1 font-semibold text-ink-2 hover:text-ink"
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpen((o) => !o);
+                }}
+                className="flex cursor-pointer items-center gap-1 font-semibold text-ink-2 hover:text-ink"
               >
                 <ChevronDown
                   size={16}
@@ -180,12 +204,18 @@ function TaskCard({
             </ul>
           )}
         </div>
-        <div className="absolute bottom-3 right-3 flex gap-1 rounded-full bg-[color:var(--cream)]/80 p-0.5 opacity-0 backdrop-blur-lg transition group-hover:opacity-100 focus-within:opacity-100">
+        <div
+          className={cn(
+            "absolute bottom-3 right-3 flex gap-1 rounded-full bg-[color:var(--cream)]/80 p-0.5 backdrop-blur-lg transition group-hover:opacity-100 focus-within:opacity-100",
+            duping ? "opacity-100" : "opacity-0",
+          )}
+          onClick={(e) => e.stopPropagation()}
+        >
           <IconButton label="Edit" className="size-7" onClick={onEdit}>
             <Pencil size={16} />
           </IconButton>
-          <IconButton label="Duplicate" className="size-7" onClick={onDup}>
-            <Copy size={16} />
+          <IconButton label="Duplicate" className="size-7" onClick={onDup} disabled={duping} aria-busy={duping}>
+            {duping ? <Loader2 size={16} className="animate-spin" /> : <Copy size={16} />}
           </IconButton>
           <IconButton label="Delete" className="size-7" onClick={onDel}>
             <Trash2 size={16} />
@@ -198,40 +228,46 @@ function TaskCard({
 
 function Tasks() {
   const { dbReady } = useAuth();
-  const [tasks, setTasks] = useState<Task[]>(() => (dbReady ? [] : seed));
+  const [fallbackTasks, setFallbackTasks] = useState<Task[]>(seed);
+  const { data, loading } = useCachedQuery<{ tasks: Task[] }>(
+    "/api/tasks",
+    dbReady,
+    dbReady ? { tasks: [] } : { tasks: fallbackTasks },
+  );
+  const tasks = dbReady ? data.tasks : fallbackTasks;
   const [view, setView] = useState<"list" | "board">("list");
   const [q, setQ] = useState("");
   const [prio, setPrio] = useState<"all" | Priority>("all");
   const [cat, setCat] = useState("all");
   const [editing, setEditing] = useState<Task | null>(null);
+  const [tagsText, setTagsText] = useState("");
+  useEffect(() => {
+    setTagsText(editing ? editing.tags.join(", ") : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.id, editing === null]);
   const [dragOver, setDragOver] = useState<TaskStatus | null>(null);
 
   useEffect(() => {
-    if (!dbReady) return;
-    let active = true;
-    const sync = () => {
-      apiFetch<{ tasks: Task[] }>("/api/tasks")
-        .then((res) => {
-          if (active) setTasks(res.tasks);
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    window.addEventListener("dlp:refresh", sync);
-    return () => {
-      active = false;
-      window.removeEventListener("dlp:refresh", sync);
-    };
-  }, [dbReady]);
+    const initialQ = new URLSearchParams(window.location.search).get("q");
+    if (initialQ) setQ(initialQ);
+  }, []);
+
+  const allCategories = useMemo(() => {
+    const set = new Set(categories);
+    for (const t of tasks) {
+      if (t.category?.trim()) set.add(t.category.trim());
+    }
+    return Array.from(set);
+  }, [tasks]);
 
   const filtered = useMemo(
     () =>
       tasks.filter(
         (t) =>
           (prio === "all" || t.priority === prio) &&
-          (cat === "all" || t.category === cat) &&
+          (cat === "all" || (t.category ?? "").trim().toLowerCase() === cat.trim().toLowerCase()) &&
           (!q ||
-            (t.title + t.tags.join(" ")).toLowerCase().includes(q.toLowerCase())),
+            (t.title + " " + t.category + " " + t.tags.join(" ")).toLowerCase().includes(q.toLowerCase())),
       ),
     [tasks, q, prio, cat],
   );
@@ -242,50 +278,131 @@ function Tasks() {
     const target = tasks.find((t) => t.id === id);
     if (!target) return;
     const nextStatus: TaskStatus = target.status === "done" ? "todo" : "done";
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
-    if (dbReady) {
-      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)));
+      return;
+    }
+    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
+    }));
+    mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status: nextStatus } : t)),
+    }));
+    try {
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status: nextStatus } });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/tasks", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
+  const [dupId, setDupId] = useState<string | null>(null);
   const dup = async (t: Task) => {
+    if (dupId) return;
     if (dbReady) {
+      setDupId(t.id);
+      try {
+        await dupRemote(t);
+      } finally {
+        setDupId(null);
+      }
+      return;
+    }
+    dupLocal(t);
+  };
+  const dupRemote = async (t: Task) => {
+    {
       const res = await apiFetch<{ task: Task }>(`/api/tasks/${t.id}/duplicate`, { method: "POST" }).catch(() => null);
       if (res?.task) {
-        setTasks((ts) => [res.task, ...ts]);
+        mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({ tasks: [res.task, ...prev.tasks] }));
+        mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+          ...prev,
+          tasks: [res.task, ...prev.tasks],
+        }));
+        invalidateCache("/api/analytics", "/api/notes");
         return;
       }
+      return;
     }
-    setTasks((ts) => [
+  };
+  const dupLocal = (t: Task) => {
+    setFallbackTasks((ts) => [
       { ...t, id: crypto.randomUUID(), title: `${t.title} (copy)`, status: "todo" },
       ...ts,
     ]);
   };
+  const [confirm, confirmNode] = useConfirm();
   const del = async (id: string) => {
-    setTasks((ts) => ts.filter((t) => t.id !== id));
-    if (dbReady) {
-      await apiFetch(`/api/tasks/${id}`, { method: "DELETE" }).catch(() => undefined);
+    const t = tasks.find((x) => x.id === id);
+    if (!(await confirm({ title: "Delete task?", message: `“${t?.title ?? "This task"}” will be deleted permanently.` }))) return;
+    if (!dbReady) {
+      setFallbackTasks((ts) => ts.filter((t) => t.id !== id));
+      return;
+    }
+    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+      tasks: prev.tasks.filter((t) => t.id !== id),
+    }));
+    mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      tasks: prev.tasks.filter((t) => t.id !== id),
+    }));
+    try {
+      await apiFetch(`/api/tasks/${id}`, { method: "DELETE" });
+      invalidateCache("/api/analytics", "/api/notes");
+    } catch {
+      void revalidateKey("/api/tasks", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
+  const [saving, setSaving] = useState(false);
   const save = async () => {
-    if (!editing || !editing.title.trim()) return;
+    if (!editing || !editing.title.trim() || saving) return;
+    setSaving(true);
+    try {
+      await saveInner();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveInner = async () => {
+    if (!editing) return;
     if (dbReady) {
       if (editing.id) {
         const res = await apiFetch<{ task: Task }>(`/api/tasks/${editing.id}`, {
           method: "PATCH",
           json: editing,
         }).catch(() => null);
-        if (res?.task) setTasks((ts) => ts.map((t) => (t.id === editing.id ? res.task : t)));
+        if (res?.task) {
+          mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+            tasks: prev.tasks.map((t) => (t.id === editing.id ? res.task : t)),
+          }));
+          mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((t) => (t.id === editing.id ? res.task : t)),
+          }));
+          invalidateCache("/api/analytics", "/api/notes");
+        }
       } else {
         const res = await apiFetch<{ task: Task }>("/api/tasks", {
           method: "POST",
           json: editing,
         }).catch(() => null);
-        if (res?.task) setTasks((ts) => [res.task, ...ts]);
+        if (res?.task) {
+          mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+            tasks: [res.task, ...prev.tasks],
+          }));
+          mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+            ...prev,
+            tasks: [res.task, ...prev.tasks],
+          }));
+          invalidateCache("/api/analytics", "/api/notes");
+        }
       }
       setEditing(null);
       return;
     }
-    setTasks((ts) =>
+    setFallbackTasks((ts) =>
       editing.id
         ? ts.map((t) => (t.id === editing.id ? editing : t))
         : [{ ...editing, id: crypto.randomUUID() }, ...ts],
@@ -293,9 +410,23 @@ function Tasks() {
     setEditing(null);
   };
   const move = async (id: string, status: TaskStatus) => {
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status } : t)));
-    if (dbReady) {
-      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status } }).catch(() => undefined);
+    if (!dbReady) {
+      setFallbackTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status } : t)));
+      return;
+    }
+    mutateCache<{ tasks: Task[] }>("/api/tasks", (prev) => ({
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status } : t)),
+    }));
+    mutateCache<{ tasks: Task[] }>("/api/dashboard", (prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === id ? { ...t, status } : t)),
+    }));
+    try {
+      await apiFetch(`/api/tasks/${id}`, { method: "PATCH", json: { status } });
+      invalidateCache("/api/analytics");
+    } catch {
+      void revalidateKey("/api/tasks", true);
+      void revalidateKey("/api/dashboard", true);
     }
   };
 
@@ -303,6 +434,7 @@ function Tasks() {
     onToggle: () => toggle(t.id),
     onEdit: () => setEditing(t),
     onDup: () => dup(t),
+    duping: dupId === t.id,
     onDel: () => del(t.id),
   });
 
@@ -371,13 +503,15 @@ function Tasks() {
           className="w-auto rounded-full"
         >
           <option value="all">All categories</option>
-          {categories.map((c) => (
-            <option key={c}>{c}</option>
+          {allCategories.map((c) => (
+            <option key={c} value={c}>{c}</option>
           ))}
         </Select>
       </div>
 
-      {view === "list" ? (
+      {loading ? (
+        <TasksSkeleton view={view} />
+      ) : view === "list" ? (
         <div className="space-y-6">
           {columns.map((c) => {
             const items = filtered.filter((t) => t.status === c.id);
@@ -444,16 +578,17 @@ function Tasks() {
         </div>
       )}
 
+      {confirmNode}
       <Modal
         open={!!editing}
         onClose={() => setEditing(null)}
         title={editing?.id ? "Edit task" : "Create task"}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setEditing(null)}>
+            <Button variant="ghost" onClick={() => setEditing(null)} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={save} disabled={!editing?.title.trim()}>
+            <Button onClick={save} loading={saving} disabled={!editing?.title.trim()}>
               {editing?.id ? "Save changes" : "Create task"}
             </Button>
           </>
@@ -494,10 +629,32 @@ function Tasks() {
                   value={editing.category}
                   onChange={(e) => setEditing({ ...editing, category: e.target.value })}
                 >
-                  {categories.map((c) => (
-                    <option key={c}>{c}</option>
+                  {allCategories.map((c) => (
+                    <option key={c} value={c}>{c}</option>
                   ))}
                 </Select>
+              </Field>
+              <Field label="Due date">
+                <DateField
+                  aria-label="Due date"
+                  value={taskDueInputValue(editing)}
+                  onChange={(val) => {
+                    if (!val) {
+                      setEditing({ ...editing, dueDate: null, dueOffset: 0 });
+                      return;
+                    }
+                    const target = new Date(`${val}T17:00:00`);
+                    const now = new Date();
+                    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+                    const targetStart = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+                    const offset = Math.round((targetStart - todayStart) / 86_400_000);
+                    setEditing({
+                      ...editing,
+                      dueDate: target.toISOString(),
+                      dueOffset: offset,
+                    });
+                  }}
+                />
               </Field>
               <Field label="Status">
                 <Select
@@ -513,33 +670,20 @@ function Tasks() {
                   ))}
                 </Select>
               </Field>
-              <Field label="Repeat">
-                <Select
-                  value={editing.recurring ?? ""}
-                  onChange={(e) =>
-                    setEditing({ ...editing, recurring: e.target.value || undefined })
-                  }
-                >
-                  <option value="">Does not repeat</option>
-                  <option>Every day</option>
-                  <option>Every weekday</option>
-                  <option>Every week</option>
-                  <option>Every month</option>
-                </Select>
-              </Field>
             </div>
             <Field label="Tags (comma separated)">
               <Input
-                value={editing.tags.join(", ")}
-                onChange={(e) =>
+                value={tagsText}
+                onChange={(e) => {
+                  setTagsText(e.target.value);
                   setEditing({
                     ...editing,
                     tags: e.target.value
                       .split(",")
                       .map((s) => s.trim())
                       .filter(Boolean),
-                  })
-                }
+                  });
+                }}
                 placeholder="design, urgent"
               />
             </Field>

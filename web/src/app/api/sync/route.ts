@@ -69,7 +69,10 @@ export async function GET(req: Request) {
       serverTime,
       changes: {
         tasks: tasks.map((t) => ({ ...serializeTask(t), deletedAt: t.deletedAt?.toISOString() ?? null })),
-        events: events.map((e) => ({ ...serializeEvent(e), deletedAt: e.deletedAt?.toISOString() ?? null })),
+        events: events.map((e) => ({
+          ...serializeEvent(e, { timeZone: user.timezone }),
+          deletedAt: e.deletedAt?.toISOString() ?? null,
+        })),
         habits: habits.map((h) => ({ ...serializeHabit(h), deletedAt: h.deletedAt?.toISOString() ?? null })),
         habitLogs: habitLogs.map((l) => ({
           id: l.id,

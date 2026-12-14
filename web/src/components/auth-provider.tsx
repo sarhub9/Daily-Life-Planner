@@ -1,8 +1,10 @@
 "use client";
 
+import { useAuth as useClerkAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { apiFetch, ApiClientError } from "@/lib/api-client";
+import { clearDataCache, revalidateKey, setCacheUser } from "@/lib/data-cache";
 import { currentUser as mockUser } from "@/lib/mock";
 import type { CurrentUser } from "@/lib/types";
 import { LoadingScreen } from "./splash";
@@ -25,32 +27,37 @@ const AuthContext = createContext<AuthContextValue>({
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { isLoaded, isSignedIn, signOut } = useClerkAuth();
   const [user, setUser] = useState<CurrentUser>(mockUser);
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const [dbReady, setDbReady] = useState(false);
 
   const handleUnauthorized = useCallback(async () => {
+    clearDataCache();
     setDbReady(true);
     setAuthorized(false);
-    // Clear any stale/revoked cookie so proxy.ts does not loop back to /dashboard
-    await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => undefined);
-    router.replace("/login");
-  }, [router]);
+    await signOut({ redirectUrl: "/sign-in" });
+    router.replace("/sign-in");
+  }, [router, signOut]);
 
   const refreshUser = useCallback(async () => {
     try {
-      const data = await apiFetch<{ user: CurrentUser }>("/api/auth/me");
+      const data = await revalidateKey<{ user: CurrentUser }>("/api/auth/me", true);
+      setCacheUser(data.user.id);
       setUser(data.user);
       setDbReady(true);
       setAuthorized(true);
     } catch (err) {
       if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
         await handleUnauthorized();
-      } else {
+      } else if (err instanceof ApiClientError && err.status === 503) {
+        clearDataCache();
         setDbReady(false);
         setUser(mockUser);
         setAuthorized(true);
+      } else {
+        await handleUnauthorized();
       }
     } finally {
       setLoading(false);
@@ -58,10 +65,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [handleUnauthorized]);
 
   useEffect(() => {
+    if (!isLoaded) return;
+    if (!isSignedIn) {
+      void handleUnauthorized();
+      return;
+    }
+
     let active = true;
-    apiFetch<{ user: CurrentUser }>("/api/auth/me")
+    revalidateKey<{ user: CurrentUser }>("/api/auth/me", false)
       .then((data) => {
         if (!active) return;
+        setCacheUser(data.user.id);
         setUser(data.user);
         setDbReady(true);
         setAuthorized(true);
@@ -71,29 +85,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
           await handleUnauthorized();
-        } else {
+        } else if (err instanceof ApiClientError && err.status === 503) {
+          clearDataCache();
           setDbReady(false);
           setUser(mockUser);
           setAuthorized(true);
           setLoading(false);
+        } else {
+          await handleUnauthorized();
         }
       });
     return () => {
       active = false;
     };
-  }, [handleUnauthorized]);
+  }, [handleUnauthorized, isLoaded, isSignedIn]);
 
   const logout = useCallback(async () => {
-    try {
-      await apiFetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // Ignore if DB is unconfigured
-    }
     setAuthorized(false);
-    router.replace("/login");
-  }, [router]);
+    clearDataCache();
+    await signOut({ redirectUrl: "/sign-in" });
+    router.replace("/sign-in");
+  }, [router, signOut]);
 
-  if (loading || !authorized) {
+  if (!isLoaded || loading || !authorized) {
     return <LoadingScreen />;
   }
 

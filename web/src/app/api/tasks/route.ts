@@ -30,13 +30,11 @@ const createTaskSchema = z.object({
 
 function resolveDueDate(dueDate?: string | null, dueOffset?: number): Date | null {
   if (dueDate) return new Date(dueDate);
-  if (dueOffset !== undefined) {
-    const d = new Date();
-    d.setDate(d.getDate() + dueOffset);
-    d.setHours(17, 0, 0, 0);
-    return d;
-  }
-  return new Date();
+  const d = new Date();
+  const offset = dueOffset ?? 0;
+  d.setDate(d.getDate() + offset);
+  d.setHours(17, 0, 0, 0);
+  return d;
 }
 
 export async function OPTIONS() {
