@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
+import { SocialButtons } from '@/components/social-buttons';
 import { Button, Input, Txt } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { clerkMessage } from '@/lib/clerk-error';
@@ -77,6 +78,7 @@ export default function Login() {
 
   return (
     <AuthShell title="Welcome back" subtitle="Sign in to continue your day.">
+      <SocialButtons onError={setError} />
       <Input
         label="Email"
         value={email}

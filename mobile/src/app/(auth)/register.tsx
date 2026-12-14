@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
+import { SocialButtons } from '@/components/social-buttons';
 import { Button, Input, Txt } from '@/components/ui';
 import { clerkMessage } from '@/lib/clerk-error';
 import { C } from '@/theme';
@@ -18,10 +19,8 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
 
   const finish = async () => {
-    if (signUp.status === 'complete') {
-      const { error: e } = await signUp.finalize();
-      if (e) throw e;
-    }
+    const { error: e } = await signUp.finalize();
+    if (e) throw e;
   };
 
   const submit = async () => {
@@ -76,6 +75,7 @@ export default function Register() {
 
   return (
     <AuthShell title="Create account" subtitle="Start planning your best days.">
+      <SocialButtons onError={setError} />
       <Input label="Full name" value={name} onChangeText={setName} placeholder="Your name" />
       <Input
         label="Email"

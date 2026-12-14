@@ -62,12 +62,23 @@ function Inner({ children }: { children: ReactNode }) {
     setResolving(true);
     (async () => {
       try {
-        await refreshUser();
+        // A brand-new account can race with the server-side user creation (webhook), so retry transient errors.
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await refreshUser();
+            break;
+          } catch (err) {
+            const fatal = err instanceof ApiError && [401, 403, 503].includes(err.status);
+            if (fatal || attempt >= 3 || !active) throw err;
+            await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+          }
+        }
         if (active) setNotice('');
       } catch (e) {
         if (!active) return;
         // 403 = pending approval / suspended, 503 = maintenance: sign out and explain why.
         if (e instanceof ApiError && (e.status === 403 || e.status === 503)) setNotice(e.message);
+        else if (!(e instanceof ApiError && e.status === 401)) setNotice('Could not load your account. Please check your connection and sign in again.');
         setUser(null);
         await signOutRef.current().catch(() => undefined);
       } finally {
