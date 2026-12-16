@@ -6,14 +6,13 @@ import { useAuth } from '@/lib/auth';
 import { C } from '@/theme';
 
 const items: { href: Href; label: string; icon: keyof typeof Feather.glyphMap; hint: string }[] = [
-  { href: '/search' as Href, label: 'Search', icon: 'search', hint: 'Find tasks, notes, events & more' },
   { href: '/habits', label: 'Habits', icon: 'zap', hint: 'Streaks & daily routine' },
   { href: '/goals', label: 'Goals', icon: 'target', hint: 'Milestones & progress' },
   { href: '/notes', label: 'Notes & Journal', icon: 'book-open', hint: 'Ideas and daily journal' },
   { href: '/analytics', label: 'Analytics', icon: 'bar-chart-2', hint: 'Your weekly score & trends' },
-  { href: '/notifications', label: 'Notifications', icon: 'bell', hint: 'Alerts and snoozed items' },
-  { href: '/reminders' as Href, label: 'Reminders', icon: 'clock', hint: 'Upcoming and past reminders' },
-  { href: '/settings', label: 'Settings', icon: 'settings', hint: 'Profile, password, sign out' },
+  { href: '/notifications', label: 'Notifications', icon: 'bell', hint: 'Your inbox: snooze, read and dismiss' },
+  { href: '/reminders' as Href, label: 'Reminders', icon: 'clock', hint: 'Add, edit and filter reminders' },
+  { href: '/settings', label: 'Settings', icon: 'settings', hint: 'Profile, reminders, notifications, sign out' },
 ];
 
 const adminItem: (typeof items)[number] = { href: '/admin', label: 'Super Admin', icon: 'shield', hint: 'Users, settings & audit log' };

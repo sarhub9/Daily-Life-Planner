@@ -31,7 +31,7 @@ import { notifications as mockNotifications } from "@/lib/mock";
 import type { AppNotification } from "@/lib/types";
 import { useVisibleNotifications } from "@/lib/notifications";
 import { NotificationBridge } from "@/components/notification-bridge";
-import { cn } from "./ui";
+import { cn, useScrollLock } from "./ui";
 import { NotificationMenu } from "./notification-menu";
 import { GlobalSearch, type GlobalSearchHandle } from "./global-search";
 import { QuickAdd } from "./quick-add";
@@ -230,6 +230,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const isAdmin = user.role === "Super Admin";
   const [open, setOpen] = useState(false);
   const [quick, setQuick] = useState(false);
+  useScrollLock(open);
   const [localFallbackItems, setLocalFallbackItems] = useState<AppNotification[]>(mockNotifications);
   const { data: notifData } = useCachedQuery<{ notifications: AppNotification[]; preferences?: { push?: boolean; local?: boolean } }>(
     "/api/notifications",
@@ -306,7 +307,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* mobile menu: slides in from the left, fades the backdrop, and animates out too */}
       <div
         className={cn(
-          "fixed inset-0 z-40 lg:hidden",
+          "fixed inset-0 z-[60] lg:hidden",
           !open && "pointer-events-none invisible [transition:visibility_0s_linear_0.35s]",
         )}
         aria-hidden={!open}

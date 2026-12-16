@@ -290,8 +290,8 @@ export default function GoalsPage() {
         <GoalsSkeleton />
       ) : (
       <>
-      <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
-        <Card className="col-span-2 flex items-center gap-5 p-5 sm:col-span-1 sm:p-5">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:mb-6 sm:grid-cols-3 sm:gap-4">
+        <Card className="col-span-2 flex items-center gap-4 p-4 sm:col-span-1 sm:gap-5 sm:p-5">
           <Ring value={avg} size={76} stroke={9}>
             <span className="text-sm font-extrabold">{avg}%</span>
           </Ring>
@@ -300,11 +300,11 @@ export default function GoalsPage() {
             <p className="text-xs text-muted">Across {goals.length} {goals.length === 1 ? "goal" : "goals"}</p>
           </div>
         </Card>
-        <Card className="p-5 sm:p-5">
+        <Card className="p-4 sm:p-5">
           <p className="flex items-center gap-2 text-sm font-bold"><Target size={17} className="text-ink-2" /> Active goals</p>
           <p className="mt-2 text-3xl font-extrabold">{goals.length - achieved}</p>
         </Card>
-        <Card className="p-5 sm:p-5">
+        <Card className="p-4 sm:p-5">
           <p className="flex items-center gap-2 text-sm font-bold"><CalendarClock size={17} className="text-ink-2" /> Milestones hit</p>
           <p className="mt-2 text-3xl font-extrabold">
             {goals.reduce((a, g) => a + g.milestones.filter((m) => m.done).length, 0)}
@@ -330,12 +330,12 @@ export default function GoalsPage() {
           </Button>
         </Card>
       ) : (
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid min-w-0 gap-4 sm:gap-5 md:grid-cols-2">
         {list.map((g) => (
-          <Card key={g.id} className="group p-7">
-            <div className="mb-4 flex items-start justify-between gap-4">
+          <Card key={g.id} className="group min-w-0 p-4 sm:p-7">
+            <div className="mb-4 flex items-start justify-between gap-3 sm:gap-4">
               <div className="min-w-0 flex-1">
-                <div className="mb-2 flex items-center gap-2">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
                   <Badge tone={catTone[g.category] ?? "amber"}>{g.category}</Badge>
                   <Badge tone="gray">{g.term === "short" ? "Short term" : "Long term"}</Badge>
                   <div className="ml-auto flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
@@ -347,12 +347,12 @@ export default function GoalsPage() {
                     </IconButton>
                   </div>
                 </div>
-                <h2 className="text-lg font-extrabold leading-snug">{g.title}</h2>
+                <h2 className="break-words text-base font-extrabold leading-snug sm:text-lg">{g.title}</h2>
                 <p className="mt-1 text-xs text-muted">
                   Target: <b className="text-ink-2">{g.target}</b> · Due {g.deadline}
                 </p>
               </div>
-              <Ring value={g.progress} size={64} stroke={7}>
+              <Ring value={g.progress} size={56} stroke={7}>
                 <span className="text-xs font-extrabold">{g.progress}%</span>
               </Ring>
             </div>

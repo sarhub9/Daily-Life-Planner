@@ -2,6 +2,7 @@ import { ClerkProvider, useAuth as useClerkAuth } from '@clerk/expo';
 import { tokenCache } from '@clerk/expo/token-cache';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, setTokenGetter, setUnauthorizedHandler } from './api';
+import { clearDataCache } from './data';
 import type { CurrentUser } from './types';
 
 const PUBLISHABLE_KEY = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '';
@@ -45,6 +46,7 @@ function Inner({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      clearDataCache();
       setUser(null);
       signOutRef.current().catch(() => undefined);
     });
@@ -54,6 +56,7 @@ function Inner({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isLoaded) return;
     if (!isSignedIn) {
+      clearDataCache();
       setUser(null);
       setResolving(false);
       return;
@@ -78,7 +81,8 @@ function Inner({ children }: { children: ReactNode }) {
         if (!active) return;
         // 403 = pending approval / suspended, 503 = maintenance: sign out and explain why.
         if (e instanceof ApiError && (e.status === 403 || e.status === 503)) setNotice(e.message);
-        else if (!(e instanceof ApiError && e.status === 401)) setNotice('Could not load your account. Please check your connection and sign in again.');
+        else if (e instanceof ApiError && e.status === 401) setNotice('The server rejected your sign-in (401). The app and the server must use the same Clerk project/keys.');
+        else setNotice(`Could not load your account (${e instanceof Error ? e.message : 'network error'}). Check your connection and try again.`);
         setUser(null);
         await signOutRef.current().catch(() => undefined);
       } finally {
@@ -91,6 +95,7 @@ function Inner({ children }: { children: ReactNode }) {
   }, [isLoaded, isSignedIn, refreshUser]);
 
   const logout = useCallback(async () => {
+    clearDataCache();
     setUser(null);
     await signOut().catch(() => undefined);
   }, [signOut]);

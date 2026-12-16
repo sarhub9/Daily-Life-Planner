@@ -5,7 +5,8 @@ import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import Svg, { Circle, Defs, G, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { Badge, Card, CheckCircle, Empty, Loading, Progress, Ring, Screen, SectionHead, Txt, PriorityBadge } from '@/components/ui';
+import { DashboardSkeleton } from '@/components/skeleton';
+import { Badge, Card, CheckCircle, Empty, Progress, Ring, Screen, SectionHead, Txt, PriorityBadge } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useFetch } from '@/lib/data';
@@ -149,7 +150,7 @@ export default function Home() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <Hero name={user?.first ?? ''} />
       {loading ? (
-        <Loading />
+        <DashboardSkeleton />
       ) : (
         <>
           <View style={{ gap: 10 }}>
@@ -157,7 +158,7 @@ export default function Home() {
               <Stat
                 icon="check"
                 value={`${view.done} of ${view.todayTasks.length}`}
-                label="Due today"
+                label={view.todayTasks.length > 0 && view.done === view.todayTasks.length ? 'Completed today' : 'Due today'}
                 bar={view.todayTasks.length ? (view.done / view.todayTasks.length) * 100 : 0}
               />
               <Stat icon="zap" value={`${view.streak} days`} label="Best streak" />

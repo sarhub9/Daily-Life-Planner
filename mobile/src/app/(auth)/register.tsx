@@ -1,12 +1,10 @@
 import { useSignUp } from '@clerk/expo';
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { AuthShell } from '@/components/auth-shell';
+import { Text, View } from 'react-native';
+import { AuthButton, AuthError, AuthFooter, AuthInput, AuthShell } from '@/components/auth-shell';
 import { SocialButtons } from '@/components/social-buttons';
-import { Button, Input, Txt } from '@/components/ui';
 import { clerkMessage } from '@/lib/clerk-error';
-import { C } from '@/theme';
 
 export default function Register() {
   const { signUp } = useSignUp();
@@ -66,39 +64,40 @@ export default function Register() {
   if (needCode) {
     return (
       <AuthShell title="Verify your email" subtitle={`Enter the code we sent to ${email.trim()}.`}>
-        <Input label="Verification code" value={code} onChangeText={setCode} placeholder="123456" keyboardType="number-pad" />
-        {error ? <Txt size={12.5} color={C.danger}>{error}</Txt> : null}
-        <Button title="Verify & continue" size="lg" onPress={verify} loading={busy} />
+        <AuthInput label="Verification code" value={code} onChangeText={setCode} placeholder="123456" keyboardType="number-pad" />
+        {error ? <AuthError>{error}</AuthError> : null}
+        <AuthButton title="Verify & continue" onPress={verify} loading={busy} />
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Create account" subtitle="Start planning your best days.">
-      <SocialButtons onError={setError} />
-      <Input label="Full name" value={name} onChangeText={setName} placeholder="Your name" />
-      <Input
-        label="Email"
-        value={email}
-        onChangeText={setEmail}
-        placeholder="you@example.com"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-      />
-      <Input label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry />
-      {error ? <Txt size={12.5} color={C.danger}>{error}</Txt> : null}
-      <Button title="Create account" size="lg" onPress={submit} loading={busy} />
-      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5 }}>
-        <Txt size={13} color={C.muted}>
-          Already have an account?
-        </Txt>
-        <Link href="/login">
-          <Txt size={13} weight="800" color={C.amber600}>
-            Sign in
-          </Txt>
-        </Link>
+    <AuthShell title="Create your account" subtitle="Welcome! Please fill in the details to get started.">
+      <View style={{ gap: 11 }}>
+        <AuthInput label="Full name" value={name} onChangeText={setName} placeholder="Enter your name" />
+        <AuthInput
+          label="Email address"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="Enter your email address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+        />
+        <AuthInput label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry />
+        {error ? <AuthError>{error}</AuthError> : null}
+        <AuthButton title="Continue" onPress={submit} loading={busy} />
       </View>
+      <SocialButtons onError={setError} />
+      <AuthFooter
+        text="Already have an account?"
+        link="Sign in"
+        href={
+          <Link href="/login">
+            <Text style={{ fontSize: 13.5, fontWeight: '600', color: '#f58a07' }}>Sign in</Text>
+          </Link>
+        }
+      />
     </AuthShell>
   );
 }

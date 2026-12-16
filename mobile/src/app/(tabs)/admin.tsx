@@ -15,7 +15,6 @@ type Overview = {
   dailyActive: { day: string; dau: number; signups: number }[];
   platforms: { label: string; value: number }[];
   users: AdminUser[];
-  settings: { registration: boolean; twoFactor: boolean; maintenance: boolean };
   permissions?: { USER: Record<string, boolean> };
   auditLogs: AuditLog[];
 };
@@ -29,7 +28,6 @@ const statusColor = {
 const permissionRows = [
   { key: 'manageUsers', label: 'Manage users' },
   { key: 'viewAnalytics', label: 'View platform analytics' },
-  { key: 'editSettings', label: 'Edit system settings' },
   { key: 'viewAudit', label: 'View audit logs' },
   { key: 'exportData', label: 'Export user data' },
 ];
@@ -124,11 +122,6 @@ export default function Admin() {
     } finally {
       setBusy(false);
     }
-  };
-
-  const setting = (key: 'registration' | 'twoFactor' | 'maintenance', v: boolean) => {
-    setData((d) => d && { ...d, settings: { ...d.settings, [key]: v } });
-    api('/api/admin/settings', { method: 'PATCH', json: { [key]: v } }).catch(() => emitRefresh());
   };
 
   const perm = (key: string, v: boolean) => {
@@ -266,13 +259,6 @@ export default function Admin() {
                   <Badge label={u.status} bg={statusColor[u.status].bg} fg={statusColor[u.status].fg} />
                 </Pressable>
               ))}
-            </Card>
-
-            <Card>
-              <SectionHead icon="settings" title="System settings" />
-              <Row label="Open registration" value={data.settings.registration} onChange={(v) => setting('registration', v)} />
-              <Row label="Require 2FA for admins" value={data.settings.twoFactor} onChange={(v) => setting('twoFactor', v)} />
-              <Row label="Maintenance mode" value={data.settings.maintenance} onChange={(v) => setting('maintenance', v)} />
             </Card>
 
             <Card>

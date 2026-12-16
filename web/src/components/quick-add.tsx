@@ -240,14 +240,14 @@ export function QuickAdd({
         </>
       }
     >
-      <div className="mb-4 grid grid-cols-4 gap-2">
+      <div className="mb-3 grid grid-cols-4 gap-1.5 sm:mb-4 sm:gap-2">
         {kinds.map((k) => (
           <button
             key={k.id}
             onClick={() => setKind(k.id)}
             aria-pressed={kind === k.id}
             className={cn(
-              "flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs font-semibold transition",
+              "flex flex-col items-center gap-1 rounded-2xl border px-1 py-2 text-[11px] font-semibold transition sm:gap-1.5 sm:p-3 sm:text-xs",
               kind === k.id
                 ? "gradient-amber border-transparent text-ink"
                 : "border-line bg-[var(--glass)] backdrop-blur-lg text-ink-2 hover:bg-amber-100",
@@ -258,10 +258,9 @@ export function QuickAdd({
           </button>
         ))}
       </div>
-      <div className="space-y-3">
+      <div className="space-y-2.5 sm:space-y-3">
         <Field label="Title">
           <Input
-            autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={`What's the ${kind}?`}

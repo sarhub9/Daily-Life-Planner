@@ -266,7 +266,7 @@ function Dashboard() {
         <StatCard
           icon={<Check size={28} strokeWidth={3.2} />}
           value={loading ? "—" : `${doneCount} of ${todayTasks.length}`}
-          label="Due today"
+          label={todayTasks.length > 0 && doneCount === todayTasks.length ? "Completed today" : "Due today"}
           bar={todayTasks.length ? (doneCount / todayTasks.length) * 100 : 0}
         />
         <StatCard icon={<Flame size={28} fill="currentColor" />} value={loading ? "—" : `${topStreak} ${topStreak === 1 ? "day" : "days"}`} label="Best streak" />

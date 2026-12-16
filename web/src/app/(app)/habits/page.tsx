@@ -47,11 +47,11 @@ function HabitRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="group flex items-center gap-4 rounded-2xl border border-line bg-[var(--glass)] p-5 backdrop-blur-lg">
-      <span className="flex size-10 shrink-0 items-center justify-center text-ink-2">
+    <div className="group flex items-center gap-2.5 rounded-2xl border border-line bg-[var(--glass)] p-3 backdrop-blur-lg sm:gap-4 sm:p-5">
+      <span className="flex size-8 shrink-0 items-center justify-center text-ink-2 sm:size-10">
         <HabitIcon name={h.icon} size={22} />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-sm:cursor-pointer" onClick={onEdit}>
         <p className="truncate text-sm font-bold">{h.name}</p>
         <p className="text-xs text-muted">
           {h.frequency} · {h.target}
@@ -62,7 +62,7 @@ function HabitRow({
           )}
         </p>
       </div>
-      <div className="flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+      <div className="hidden items-center gap-1 opacity-100 transition sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
         <IconButton label={`Edit ${h.name}`} className="size-7" onClick={onEdit}>
           <Pencil size={15} />
         </IconButton>
@@ -297,8 +297,8 @@ function Habits() {
         <HabitsSkeleton />
       ) : (
       <>
-      <div className="mb-5 grid grid-cols-2 gap-4 sm:mb-6 sm:grid-cols-3 sm:gap-4">
-        <Card className="flex flex-col items-center gap-2 p-5 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:mb-6 sm:grid-cols-3 sm:gap-4">
+        <Card className="flex flex-col items-center gap-2 p-4 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
           <Ring value={habits.length ? Math.round((doneToday / habits.length) * 100) : 0} size={76} stroke={9}>
             <span className="text-sm font-extrabold">{doneToday}/{habits.length}</span>
           </Ring>
@@ -307,7 +307,7 @@ function Habits() {
             <p className="text-xs text-muted">Keep the chain going</p>
           </div>
         </Card>
-        <Card className="flex flex-col items-center gap-2 p-5 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
+        <Card className="flex flex-col items-center gap-2 p-4 text-center sm:flex-row sm:gap-4 sm:p-5 sm:text-left">
           <Ring value={overall} size={76} stroke={9}>
             <span className="text-sm font-extrabold">{overall}%</span>
           </Ring>
@@ -316,7 +316,7 @@ function Habits() {
             <p className="text-xs text-muted">Last {days} days</p>
           </div>
         </Card>
-        <Card className="col-span-2 p-5 sm:col-span-1 sm:p-5">
+        <Card className="col-span-2 p-4 sm:col-span-1 sm:p-5">
           <p className="flex items-center gap-2 text-sm font-bold">
             <Trophy size={17} className="text-ink-2" /> Longest streak
           </p>
@@ -335,14 +335,14 @@ function Habits() {
       </div>
 
       {missed.length > 0 && (
-        <div className="mb-6 flex items-center gap-4 rounded-2xl border border-danger/25 bg-danger/8 px-4 py-3 text-sm">
-          <XCircle size={20} className="text-danger" />
+        <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-danger/25 bg-danger/8 px-4 py-3 text-sm">
+          <XCircle size={20} className="shrink-0 text-danger" />
           <span className="font-semibold text-danger">Missed 3 days in a row:</span>
           <span className="text-ink-2">{missed.map((m) => m.name).join(", ")}</span>
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-5">
+      <div className="grid min-w-0 items-start gap-5 sm:gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-2">
           {(Object.keys(routines) as (keyof typeof routines)[]).map((k) => {
             const list = habits.filter((h) => h.routine === k);
@@ -369,7 +369,7 @@ function Habits() {
           })}
         </div>
 
-        <Card className="p-7 lg:col-span-3">
+        <Card className="p-4 sm:p-7 lg:col-span-3">
           <SectionTitle
             num="Completion calendar"
             title={range === "week" ? "Last 7 days" : "Last 28 days"}
@@ -388,7 +388,7 @@ function Habits() {
               return (
                 <div
                   key={h.id}
-                  className="rounded-2xl border border-line bg-[var(--glass)] p-3.5 backdrop-blur-lg"
+                  className="rounded-2xl border border-line bg-[var(--glass)] p-2.5 backdrop-blur-lg sm:p-3.5"
                 >
                   <div className="mb-2.5 flex items-center justify-between gap-4">
                     <span className="flex min-w-0 items-center gap-2.5 text-sm font-bold">
@@ -400,18 +400,18 @@ function Habits() {
                     </span>
                   </div>
                   {hi === 0 && (
-                    <div className="mb-1.5 grid gap-1" style={cols} aria-hidden>
+                    <div className="mb-1.5 grid gap-0.5 sm:gap-1" style={cols} aria-hidden>
                       {slice.map((_, i) => {
                         const date = addDays(today, -(slice.length - 1 - i));
                         return (
-                          <span key={i} className="text-center text-[13px] sm:text-[15px] font-semibold text-muted">
+                          <span key={i} className="overflow-hidden text-center text-[8px] font-semibold text-muted sm:text-[15px]">
                             {"SMTWTFS"[date.getDay()]}
                           </span>
                         );
                       })}
                     </div>
                   )}
-                  <div className="grid gap-1" style={cols}>
+                  <div className="grid gap-0.5 sm:gap-1" style={cols}>
                     {slice.map((v, i) => {
                       const isLast = i === slice.length - 1;
                       const isBeforeCreated = i < slice.length - active;
@@ -422,7 +422,7 @@ function Habits() {
                           key={i}
                           title={`${fmtShort(date)} · ${isBeforeCreated ? "Not started" : val ? "Done" : isLast ? "Pending" : "Missed"}`}
                           className={cn(
-                            "aspect-square min-w-0 rounded-md transition hover:scale-125",
+                            "aspect-square min-w-0 rounded-[3px] transition hover:scale-125 sm:rounded-md",
                             isBeforeCreated
                               ? "border border-dashed border-line/60 bg-transparent opacity-40"
                               : val
@@ -455,6 +455,20 @@ function Habits() {
         title={editingId ? "Edit habit" : "New habit"}
         footer={
           <>
+            {editingId && (
+              <Button
+                variant="danger"
+                className="mr-auto"
+                onClick={() => {
+                  const id = editingId;
+                  setAdding(false);
+                  setEditingId(null);
+                  void removeHabit(id);
+                }}
+              >
+                <Trash2 size={16} /> Delete
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => { setAdding(false); setEditingId(null); }}>Cancel</Button>
             <Button onClick={add} loading={saving} disabled={!draft.name.trim()}>{editingId ? "Save changes" : "Create habit"}</Button>
           </>

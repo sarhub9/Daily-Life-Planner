@@ -1,8 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
-import { Badge, Button, Card, Input, Loading, Screen, Segmented, Select, Sheet, Txt } from '@/components/ui';
+import { BlinkOverlay, useHighlightId } from '@/components/blink';
+import { DateField, toIso } from '@/components/date-field';
+import { CalendarSkeleton } from '@/components/skeleton';
+import { Badge, Button, Card, Input, Screen, Segmented, Select, Sheet, Txt } from '@/components/ui';
+import { confirmDelete } from '@/lib/confirm';
 import { api } from '@/lib/api';
 import { emitRefresh, useFetch } from '@/lib/data';
 import { addDays, localEvent, fmtDay, fmtHour, fmtLong, fmtShort, startOfDay, startOfWeek } from '@/lib/date';
@@ -19,7 +23,7 @@ const typeStyle: Record<CalendarEvent['type'], { bg: string; bar: string; label:
   block: { bg: '#ebe6df', bar: '#8a8174', label: 'Time block' },
 };
 
-const HOURS = Array.from({ length: 15 }, (_, i) => i + 6);
+const HOURS = Array.from({ length: 24 }, (_, i) => i); // 12 AM -> 11 PM, same as the web calendar
 const ROW = 56;
 const LABEL_W = 52;
 
@@ -63,7 +67,9 @@ export default function CalendarScreen() {
   const [view, setView] = useState<View_>('week');
   const [cursor, setCursor] = useState(0);
   const [dialog, setDialog] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const highlight = useHighlightId();
   const [draft, setDraft] = useState({ title: '', day: 0, start: 9, end: 10, type: 'meeting' as CalendarEvent['type'] });
   const [width, setWidth] = useState(340);
 
@@ -99,28 +105,42 @@ export default function CalendarScreen() {
         ? focusDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
         : `${fmtShort(weekStart)} to ${fmtShort(addDays(weekStart, 6))}`;
 
-  const act = (e: CalendarEvent) =>
-    Alert.alert(e.title, `${fmtHour(e.start)} to ${fmtHour(e.end)}${e.location ? ` · ${e.location}` : ''}`, [
-      { text: 'Close', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          setData((d) => d && { events: d.events.filter((x) => x.id !== e.id) });
-          await api(`/api/events/${e.id}`, { method: 'DELETE' }).catch(() => emitRefresh());
-        },
-      },
-    ]);
+  const dayIso = (offset: number) => toIso(addDays(today, offset));
 
-  const add = async () => {
-    if (!draft.title.trim()) return;
+  const openNew = () => {
+    setEditingId(null);
+    setDraft({ title: '', day: 0, start: 9, end: 10, type: 'meeting' });
+    setDialog(true);
+  };
+
+  const openEdit = (e: CalendarEvent) => {
+    setEditingId(e.id);
+    const startH = Math.max(0, Math.min(23, Math.floor(e.start)));
+    const endH = Math.max(startH + 1, Math.min(24, Math.ceil(e.end)));
+    setDraft({ title: e.title, day: e.dayOffset, start: startH, end: endH, type: e.type });
+    setDialog(true);
+  };
+
+  // arriving from search: jump to that event's day and flash it
+  useEffect(() => {
+    if (!highlight) return;
+    const ev = events.find((x) => x.id === highlight);
+    if (ev) {
+      setView('day');
+      setCursor(ev.dayOffset);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlight, data]);
+
+  const save = async () => {
+    if (!draft.title.trim() || draft.end <= draft.start || busy) return;
     setBusy(true);
     try {
-      await api('/api/events', {
-        method: 'POST',
-        json: { title: draft.title, dayOffset: draft.day, start: draft.start, end: draft.end, type: draft.type },
-      });
+      const json = { title: draft.title, dayOffset: draft.day, start: draft.start, end: draft.end, type: draft.type };
+      if (editingId) await api(`/api/events/${editingId}`, { method: 'PATCH', json });
+      else await api('/api/events', { method: 'POST', json });
       setDialog(false);
+      setEditingId(null);
       setDraft({ title: '', day: 0, start: 9, end: 10, type: 'meeting' });
       emitRefresh();
     } catch (e) {
@@ -128,6 +148,22 @@ export default function CalendarScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const remove = () => {
+    if (!editingId) return;
+    const id = editingId;
+    const name = draft.title || 'This event';
+    setDialog(false);
+    setEditingId(null);
+    setTimeout(
+      () =>
+        confirmDelete('event', name, async () => {
+          setData((d) => d && { events: d.events.filter((x) => x.id !== id) });
+          await api(`/api/events/${id}`, { method: 'DELETE' }).catch(() => emitRefresh());
+        }),
+      250,
+    );
   };
 
   const gridW = view === 'week' ? 720 : Math.max(width - 32 - LABEL_W, 200);
@@ -193,14 +229,14 @@ export default function CalendarScreen() {
             {dayEvents.map((e) => {
               const { lane, lanes: n } = lanes.get(e.id)!;
               const st = typeStyle[e.type];
-              const h = Math.max((e.end - e.start) * ROW - 4, 22);
+              const h = Math.max((Math.min(e.end, 24) - Math.max(e.start, 0)) * ROW - 4, 22);
               return (
                 <Pressable
                   key={e.id}
-                  onPress={() => act(e)}
+                  onPress={() => openEdit(e)}
                   style={{
                     position: 'absolute',
-                    top: (e.start - 6) * ROW + 2,
+                    top: Math.max(e.start, 0) * ROW + 2,
                     height: h,
                     left: (lane / n) * colW + 2,
                     width: colW / n - 4,
@@ -215,6 +251,7 @@ export default function CalendarScreen() {
                     borderColor: 'rgba(239,68,68,.6)',
                   }}
                 >
+                  <BlinkOverlay on={highlight === e.id} radius={10} />
                   <Txt size={11} weight="800" numberOfLines={h < 40 ? 1 : 2}>
                     {e.title}
                   </Txt>
@@ -226,8 +263,8 @@ export default function CalendarScreen() {
                 </Pressable>
               );
             })}
-            {d === 0 && nowHour >= 6 && nowHour <= 21 && (
-              <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: (nowHour - 6) * ROW, flexDirection: 'row', alignItems: 'center' }}>
+            {d === 0 && (
+              <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: nowHour * ROW, flexDirection: 'row', alignItems: 'center' }}>
                 <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.danger, marginLeft: -4 }} />
                 <View style={{ flex: 1, height: 1, backgroundColor: C.danger }} />
               </View>
@@ -238,6 +275,32 @@ export default function CalendarScreen() {
     </View>
   );
 
+  const conflictCard = (
+    <Card style={clash.size > 0 ? { borderColor: 'rgba(239,68,68,.3)', backgroundColor: '#fff5f4' } : undefined}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Feather name="alert-triangle" size={18} color={clash.size > 0 ? C.danger : C.ink} />
+        <Txt size={14} weight="800" color={clash.size > 0 ? C.danger : C.ink}>
+          {clash.size > 0 ? 'Scheduling conflicts' : 'No conflicts'}
+        </Txt>
+      </View>
+      {clash.size === 0 && (
+        <Txt size={12.5} color={C.ink2} style={{ marginTop: 6 }}>
+          Your schedule is clear. None of your events overlap.
+        </Txt>
+      )}
+      {events
+        .filter((e) => clash.has(e.id))
+        .map((e) => (
+          <Txt key={e.id} size={12} color={C.ink2} style={{ marginTop: 5 }}>
+            <Txt size={12} weight="800">
+              {e.title}
+            </Txt>{' '}
+            · {fmtHour(e.start)} to {fmtHour(e.end)}
+          </Txt>
+        ))}
+    </Card>
+  );
+
   return (
     <>
       <Screen
@@ -245,10 +308,12 @@ export default function CalendarScreen() {
         subtitle="Smart calendar and scheduling"
         refreshing={refreshing}
         onRefresh={refresh}
-        action={<Button title="New event" size="sm" icon="plus" onPress={() => setDialog(true)} />}
+        action={<Button title="New event" size="sm" icon="plus" onPress={openNew} />}
       >
         <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width + 32)} />
-        {nextEvent && (
+        {loading && <CalendarSkeleton />}
+        {!loading && clash.size > 0 && conflictCard}
+        {!loading && nextEvent && (
           <LinearGradient colors={['#ffd98a', '#ffb84d']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 22, padding: 16 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Feather name="clock" size={14} color="rgba(29,26,22,.6)" />
@@ -265,25 +330,8 @@ export default function CalendarScreen() {
           </LinearGradient>
         )}
 
-        <Card style={clash.size > 0 ? { borderColor: 'rgba(239,68,68,.3)', backgroundColor: '#fff5f4' } : undefined}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Feather name="alert-triangle" size={17} color={clash.size > 0 ? C.danger : C.ink} />
-            <Txt size={14} weight="800" color={clash.size > 0 ? C.danger : C.ink}>
-              {clash.size > 0 ? 'Scheduling conflicts' : 'No conflicts'}
-            </Txt>
-          </View>
-          {events
-            .filter((e) => clash.has(e.id))
-            .map((e) => (
-              <Txt key={e.id} size={12} color={C.ink2} style={{ marginTop: 4 }}>
-                <Txt size={12} weight="800">
-                  {e.title}
-                </Txt>{' '}
-                · {fmtHour(e.start)} to {fmtHour(e.end)}
-              </Txt>
-            ))}
-        </Card>
-
+        {!loading && clash.size === 0 && conflictCard}
+        {!loading && (
         <Card>
           <Txt size={11.5} weight="800" color={C.muted} style={{ letterSpacing: 1.4, marginBottom: 10 }}>
             LEGEND
@@ -300,6 +348,9 @@ export default function CalendarScreen() {
           </View>
         </Card>
 
+        )}
+
+        {!loading && (
         <Card style={{ padding: 0, overflow: 'hidden' }}>
           <View style={{ padding: 12, gap: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -326,7 +377,6 @@ export default function CalendarScreen() {
             />
           </View>
 
-          {loading && <Loading />}
 
           {!loading && (view === 'day' || view === 'week') && (
             <ScrollView horizontal={view === 'week'} showsHorizontalScrollIndicator={false} nestedScrollEnabled>
@@ -424,7 +474,7 @@ export default function CalendarScreen() {
                     {list.map((e) => (
                       <Pressable
                         key={e.id}
-                        onPress={() => act(e)}
+                        onPress={() => openEdit(e)}
                         style={{
                           flexDirection: 'row',
                           alignItems: 'center',
@@ -454,17 +504,23 @@ export default function CalendarScreen() {
               );
             })}
         </Card>
+        )}
       </Screen>
 
-      <Sheet open={dialog} onClose={() => setDialog(false)} title="New event">
+      <Sheet open={dialog} onClose={() => setDialog(false)} title={editingId ? 'Edit event' : 'New event'}>
         <Input label="Title" value={draft.title} onChangeText={(v) => setDraft({ ...draft, title: v })} placeholder="Meeting, appointment, focus block…" />
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Select
-            label="Day"
-            value={draft.day}
-            onChange={(v) => setDraft({ ...draft, day: v })}
-            options={Array.from({ length: 8 }, (_, i) => ({ value: i, label: i === 0 ? 'Today' : fmtLong(addDays(today, i)) }))}
+        <View style={{ flexDirection: 'row' }}>
+          <DateField
+            label="Date"
+            value={dayIso(draft.day)}
+            onChange={(iso) => {
+              if (!iso) return;
+              const [y, m, d] = iso.split('-').map(Number);
+              setDraft({ ...draft, day: Math.round((new Date(y, m - 1, d).getTime() - today.getTime()) / 86400000) });
+            }}
           />
+        </View>
+        <View style={{ flexDirection: 'row' }}>
           <Select
             label="Type"
             value={draft.type}
@@ -473,12 +529,23 @@ export default function CalendarScreen() {
           />
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Select label="Start" value={draft.start} onChange={(v) => setDraft({ ...draft, start: v })} options={HOURS.map((h) => ({ value: h, label: fmtHour(h) }))} />
-          <Select label="End" value={draft.end} onChange={(v) => setDraft({ ...draft, end: v })} options={HOURS.map((h) => ({ value: h + 1, label: fmtHour(h + 1) }))} />
+          <Select
+            label="Start"
+            value={draft.start}
+            onChange={(v) => setDraft({ ...draft, start: v, end: draft.end <= v ? Math.min(24, v + 1) : draft.end })}
+            options={HOURS.map((h) => ({ value: h, label: fmtHour(h) }))}
+          />
+          <Select label="End" value={draft.end} onChange={(v) => setDraft({ ...draft, end: v })} options={HOURS.filter((h) => h + 1 > draft.start).map((h) => ({ value: h + 1, label: fmtHour(h + 1) }))} />
         </View>
-        <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end' }}>
+        {draft.end <= draft.start && (
+          <Txt size={12} weight="700" color={C.danger}>
+            End time must be after start time.
+          </Txt>
+        )}
+        <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
+          {editingId && <Button title="Delete" variant="danger" icon="trash-2" onPress={remove} style={{ marginRight: 'auto' }} />}
           <Button title="Cancel" variant="ghost" onPress={() => setDialog(false)} />
-          <Button title="Add event" onPress={add} loading={busy} disabled={!draft.title.trim()} />
+          <Button title={editingId ? 'Save changes' : 'Add event'} onPress={save} loading={busy} disabled={!draft.title.trim() || draft.end <= draft.start} />
         </View>
       </Sheet>
     </>

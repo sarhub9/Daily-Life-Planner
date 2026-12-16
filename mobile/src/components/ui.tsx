@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TopBar } from '@/components/topbar';
 import { C, GRAD, priorityMeta, shadow } from '@/theme';
 import type { Priority } from '@/lib/types';
 
@@ -235,7 +236,7 @@ export function Select<T extends string | number>({
         <Feather name={open ? 'chevron-up' : 'chevron-down'} size={16} color={C.muted} />
       </Pressable>
       {open && (
-        <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: '#fff', maxHeight: 200, overflow: 'hidden' }}>
+        <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: '#fff', maxHeight: 176, overflow: 'hidden' }}>
           <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled">
             {options.map((o) => (
               <Pressable
@@ -244,7 +245,7 @@ export function Select<T extends string | number>({
                   onChange(o.value);
                   setOpen(false);
                 }}
-                style={{ paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', backgroundColor: o.value === value ? '#fff3de' : '#fff' }}
+                style={{ paddingHorizontal: 14, paddingVertical: 9, flexDirection: 'row', justifyContent: 'space-between', backgroundColor: o.value === value ? '#fff3de' : '#fff' }}
               >
                 <Text style={{ fontSize: 14, color: C.ink, fontWeight: o.value === value ? '700' : '500' }}>{o.label}</Text>
                 {o.value === value && <Feather name="check" size={16} color={C.amber600} />}
@@ -349,7 +350,7 @@ export function Sheet({
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexGrow: 0 }}>
-              <View style={{ gap: 14, paddingBottom: 2 }}>{children}</View>
+              <View style={{ gap: 12, paddingBottom: 2 }}>{children}</View>
             </ScrollView>
           </View>
         </View>
@@ -367,7 +368,8 @@ export function Screen({
   onRefresh,
   back,
   scroll = true,
-  bottomPad = 160,
+  bottomPad = 130,
+  topbar = true,
 }: {
   title?: string;
   subtitle?: string;
@@ -378,6 +380,8 @@ export function Screen({
   back?: () => void;
   scroll?: boolean;
   bottomPad?: number;
+  /** Search box + bell pinned at the top (default on, like the web app's mobile header). */
+  topbar?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const head = title ? (
@@ -389,7 +393,7 @@ export function Screen({
           </Pressable>
         )}
         <View style={{ flex: 1 }}>
-          <Txt size={20} weight="800">
+          <Txt size={22} weight="800">
             {title}
           </Txt>
           {subtitle ? (
@@ -402,24 +406,57 @@ export function Screen({
       {action}
     </View>
   ) : null;
+  const padTop = topbar ? 4 : insets.top + 10;
   if (!scroll)
     return (
-      <View style={{ flex: 1, backgroundColor: C.pageBg, paddingTop: insets.top + 10, paddingHorizontal: 16 }}>
-        {head}
-        {children}
+      <View style={{ flex: 1, backgroundColor: C.pageBg }}>
+        {topbar && <TopBar />}
+        <View style={{ flex: 1, paddingTop: padTop, paddingHorizontal: 16 }}>
+          {head}
+          {children}
+        </View>
       </View>
     );
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: C.pageBg }}
-      contentContainerStyle={{ paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: bottomPad, gap: 14 }}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={C.amber500} colors={[C.amber500]} /> : undefined}
+    <View style={{ flex: 1, backgroundColor: C.pageBg }}>
+      {topbar && <TopBar />}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingTop: padTop, paddingHorizontal: 16, paddingBottom: bottomPad, gap: 14 }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={C.amber500} colors={[C.amber500]} /> : undefined}
+      >
+        {head}
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return (
+    <Pressable
+      onPress={() => onChange(!value)}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value }}
+      style={{ width: 46, height: 26, borderRadius: 13, backgroundColor: value ? C.amber500 : '#e6dccb', padding: 3, justifyContent: 'center' }}
     >
-      {head}
-      {children}
-    </ScrollView>
+      <View
+        style={{
+          width: 20,
+          height: 20,
+          borderRadius: 10,
+          backgroundColor: '#fff',
+          alignSelf: value ? 'flex-end' : 'flex-start',
+          shadowColor: '#000',
+          shadowOpacity: 0.25,
+          shadowRadius: 2,
+          shadowOffset: { width: 0, height: 1 },
+        }}
+      />
+    </Pressable>
   );
 }
 
@@ -511,14 +548,14 @@ const s = StyleSheet.create({
     padding: 3,
   },
   segItem: { paddingVertical: 7, alignItems: 'center', borderRadius: 99 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 14 },
   dialog: {
     width: '100%',
     maxWidth: 440,
-    maxHeight: '86%',
+    maxHeight: '88%',
     backgroundColor: '#fff',
-    borderRadius: 28,
-    padding: 18,
+    borderRadius: 26,
+    padding: 16,
     ...shadow,
     shadowOpacity: 0.3,
   },
@@ -532,6 +569,27 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     ...shadow,
   },
-  fab: { position: 'absolute', right: 18, bottom: 100, ...shadow, shadowOpacity: 0.4 },
+  fab: { position: 'absolute', right: 18, bottom: 96, ...shadow, shadowOpacity: 0.4 },
   fabIn: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
 });
+
+export function IconBtn({ icon, onPress, danger, size = 32, label, active }: { icon: IconName; onPress: () => void; danger?: boolean; size?: number; label?: string; active?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: danger ? '#fff0ef' : active ? '#ffe3b3' : '#fff6e6',
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Feather name={icon} size={Math.round(size * 0.5)} color={danger ? '#d92d20' : active ? C.amber700 : C.ink2} />
+    </Pressable>
+  );
+}

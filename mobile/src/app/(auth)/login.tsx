@@ -1,13 +1,11 @@
 import { useSignIn } from '@clerk/expo';
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { AuthShell } from '@/components/auth-shell';
+import { Text, View } from 'react-native';
+import { AuthButton, AuthError, AuthFooter, AuthInput, AuthShell } from '@/components/auth-shell';
 import { SocialButtons } from '@/components/social-buttons';
-import { Button, Input, Txt } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { clerkMessage } from '@/lib/clerk-error';
-import { C } from '@/theme';
 
 export default function Login() {
   const { signIn } = useSignIn();
@@ -16,6 +14,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [needCode, setNeedCode] = useState(false);
+  const [factor, setFactor] = useState<'email_code' | 'phone_code' | 'totp' | 'backup_code'>('email_code');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -26,9 +25,23 @@ export default function Login() {
       return;
     }
     if (signIn.status === 'needs_client_trust' || signIn.status === 'needs_second_factor') {
-      // New device / second factor by email code.
-      const { error: e } = await signIn.emailCode.sendCode();
-      if (e) throw e;
+      // New device / second factor: use whichever second factor this account actually has.
+      const kinds = signIn.supportedSecondFactors.map((f) => f.strategy);
+      if (kinds.includes('email_code')) {
+        const { error: e } = await signIn.mfa.sendEmailCode();
+        if (e) throw e;
+        setFactor('email_code');
+      } else if (kinds.includes('phone_code')) {
+        const { error: e } = await signIn.mfa.sendPhoneCode();
+        if (e) throw e;
+        setFactor('phone_code');
+      } else if (kinds.includes('totp')) {
+        setFactor('totp');
+      } else if (kinds.includes('backup_code')) {
+        setFactor('backup_code');
+      } else {
+        throw new Error('This account needs a sign-in step the app does not support yet. Please sign in on the web first.');
+      }
       setNeedCode(true);
       return;
     }
@@ -56,7 +69,15 @@ export default function Login() {
     setBusy(true);
     setError('');
     try {
-      const { error: e } = await signIn.emailCode.verifyCode({ code: code.trim() });
+      const c = code.trim();
+      const { error: e } =
+        factor === 'email_code'
+          ? await signIn.mfa.verifyEmailCode({ code: c })
+          : factor === 'phone_code'
+            ? await signIn.mfa.verifyPhoneCode({ code: c })
+            : factor === 'totp'
+              ? await signIn.mfa.verifyTOTP({ code: c })
+              : await signIn.mfa.verifyBackupCode({ code: c });
       if (e) throw e;
       await finish();
     } catch (e) {
@@ -68,45 +89,44 @@ export default function Login() {
 
   if (needCode) {
     return (
-      <AuthShell title="Check your email" subtitle={`We sent a verification code to ${email.trim()}.`}>
-        <Input label="Verification code" value={code} onChangeText={setCode} placeholder="123456" keyboardType="number-pad" />
-        {error ? <Txt size={12.5} color={C.danger}>{error}</Txt> : null}
-        <Button title="Verify" size="lg" onPress={verify} loading={busy} />
+      <AuthShell title="Check your email" subtitle={factor === 'email_code' ? `We sent a verification code to ${email.trim()}.` : factor === 'phone_code' ? 'We texted you a verification code.' : factor === 'totp' ? 'Enter the code from your authenticator app.' : 'Enter one of your backup codes.'}>
+        <AuthInput label="Verification code" value={code} onChangeText={setCode} placeholder="123456" keyboardType="number-pad" />
+        {error ? <AuthError>{error}</AuthError> : null}
+        <AuthButton title="Verify" onPress={verify} loading={busy} />
       </AuthShell>
     );
   }
 
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to continue your day.">
-      <SocialButtons onError={setError} />
-      <Input
-        label="Email"
-        value={email}
-        onChangeText={setEmail}
-        placeholder="you@example.com"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-      />
-      <Input label="Password" value={password} onChangeText={setPassword} placeholder="••••••••" secureTextEntry />
-      <Link href="/forgot" style={{ alignSelf: 'flex-end' }}>
-        <Txt size={12.5} weight="700" color={C.amber600}>
-          Forgot password?
-        </Txt>
-      </Link>
-      {notice ? <Txt size={12.5} color={C.danger}>{notice}</Txt> : null}
-      {error ? <Txt size={12.5} color={C.danger}>{error}</Txt> : null}
-      <Button title="Sign in" size="lg" onPress={submit} loading={busy} />
-      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5 }}>
-        <Txt size={13} color={C.muted}>
-          New here?
-        </Txt>
-        <Link href="/register">
-          <Txt size={13} weight="800" color={C.amber600}>
-            Create account
-          </Txt>
+    <AuthShell subtitle="Welcome back! Please sign in to continue">
+      <View style={{ gap: 11 }}>
+        <AuthInput
+          label="Email address"
+          value={email}
+          onChangeText={setEmail}
+          placeholder="Enter your email address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+        />
+        <AuthInput label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry />
+        <Link href="/forgot" style={{ alignSelf: 'flex-end' }}>
+          <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#f58a07' }}>Forgot password?</Text>
         </Link>
+        {notice ? <AuthError>{notice}</AuthError> : null}
+        {error ? <AuthError>{error}</AuthError> : null}
+        <AuthButton title="Continue" onPress={submit} loading={busy} />
       </View>
+      <SocialButtons onError={setError} />
+      <AuthFooter
+        text="Don't have an account?"
+        link="Sign up"
+        href={
+          <Link href="/register">
+            <Text style={{ fontSize: 13.5, fontWeight: '600', color: '#f58a07' }}>Sign up</Text>
+          </Link>
+        }
+      />
     </AuthShell>
   );
 }

@@ -4,6 +4,7 @@ import { ArrowUpRight, Download } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { NotificationPreferences } from "@/components/notification-preferences";
 import { apiFetch } from "@/lib/api-client";
 import { invalidateCache } from "@/lib/data-cache";
 import {
@@ -65,7 +66,7 @@ export default function SettingsPage() {
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-5">
-        <Card className="p-7 lg:col-span-3">
+        <Card className="p-5 sm:p-7 lg:col-span-3">
           <SectionTitle num="Account" title="Your profile" />
           <p className="mb-5 text-sm text-muted">
             Name, email, password, active sessions, and deleting your sign-in are handled by Clerk on the account page.
@@ -108,7 +109,7 @@ export default function SettingsPage() {
           </div>
         </Card>
 
-        <Card className="p-7 lg:col-span-2">
+        <Card className="p-5 sm:p-7 lg:col-span-2">
           <SectionTitle num="Data" title="Export planner data" />
           <p className="mb-4 text-sm text-muted">
             Download your tasks, notes, habits, goals, and related app data as JSON. This does not include Clerk sign-in
@@ -118,6 +119,16 @@ export default function SettingsPage() {
             <Download size={19} /> Export my data
           </Button>
         </Card>
+      </div>
+
+      <div className="mt-8">
+        <SectionTitle num="Reminders" title="Notifications & reminders" />
+        <p className="-mt-2 mb-4 text-sm text-muted">
+          Choose how and when reminders reach you: device alerts, channels, what to be reminded about, and quiet hours.
+        </p>
+        <div className="max-w-3xl">
+          <NotificationPreferences />
+        </div>
       </div>
     </>
   );

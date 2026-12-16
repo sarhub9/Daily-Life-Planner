@@ -6,6 +6,7 @@ import { Animated, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LoadingScreen } from '@/components/loading-screen';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { registerPushToken } from '@/lib/push';
 import { C } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -25,6 +26,11 @@ function Routes() {
     return () => clearTimeout(t);
   }, []);
 
+  const signedIn = !!user;
+  useEffect(() => {
+    if (signedIn) void registerPushToken();
+  }, [signedIn]);
+
   const ready = !loading && minDone;
   useEffect(() => {
     if (ready) Animated.timing(fade, { toValue: 0, duration: 500, useNativeDriver: true }).start(() => setGone(true));
@@ -39,15 +45,6 @@ function Routes() {
           </Stack.Protected>
           <Stack.Protected guard={!!user}>
             <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="habits" />
-            <Stack.Screen name="goals" />
-            <Stack.Screen name="notes" />
-            <Stack.Screen name="analytics" />
-            <Stack.Screen name="notifications" />
-            <Stack.Screen name="reminders" />
-            <Stack.Screen name="search" />
-            <Stack.Screen name="settings" />
-            <Stack.Screen name="admin" />
           </Stack.Protected>
         </Stack>
       )}

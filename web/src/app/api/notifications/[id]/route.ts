@@ -7,6 +7,8 @@ import { prisma } from "@/lib/server/prisma";
 const patchNotificationSchema = z.object({
   unread: z.boolean().optional(),
   snoozeMinutes: z.number().int().min(1).max(10_080).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
+  scheduledFor: z.string().datetime().nullable().optional(),
 });
 
 export async function OPTIONS() {
@@ -36,6 +38,11 @@ export async function PATCH(
       where: { id },
       data: {
         ...(body.unread !== undefined ? { unread: body.unread } : {}),
+        ...(body.title !== undefined ? { title: body.title } : {}),
+        // Rescheduling a reminder clears any snooze and makes it fire again as a fresh reminder.
+        ...(body.scheduledFor !== undefined
+          ? { scheduledFor: body.scheduledFor ? new Date(body.scheduledFor) : null, snoozedUntil: null, unread: true }
+          : {}),
         // A snoozed reminder comes back as unread when the snooze ends.
         ...(snoozedUntil !== undefined ? { snoozedUntil, unread: true } : {}),
       },

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { QuickAdd } from '@/components/quick-add';
-import { C, GRAD, shadow } from '@/theme';
+import { C, GRAD } from '@/theme';
 
 const META: Record<string, { label: string; icon: React.ComponentProps<typeof Feather>['name'] }> = {
   index: { label: 'Home', icon: 'home' },
@@ -15,20 +15,25 @@ const META: Record<string, { label: string; icon: React.ComponentProps<typeof Fe
   more: { label: 'More', icon: 'menu' },
 };
 
+/** Screens reachable from "More"; they keep the tab bar visible and light up the More tab.
+ *  Not `href: null` — in this Expo Router a hidden tab redirects back to Home. Our custom bar simply doesn't render them. */
+const HIDDEN = ['habits', 'goals', 'notes', 'analytics', 'notifications', 'reminders', 'settings', 'admin'];
+
 function TabBar({ state, navigateToTab, onAdd }: BottomTabBarProps & { onAdd: () => void }) {
   const insets = useSafeAreaInsets();
   const routes = state.routes;
+  const current = routes[state.index]?.name;
   const render = (idx: number) => {
     const route = routes[idx];
     const meta = META[route.name];
     if (!meta) return null;
-    const active = state.index === idx;
+    const active = current === route.name || (route.name === 'more' && HIDDEN.includes(current));
     return (
       <Pressable
         key={route.key}
         style={s.item}
         onPress={() => {
-          if (!active) navigateToTab(route.key);
+          if (current !== route.name) navigateToTab(route.key);
         }}
       >
         {({ pressed }) => (
@@ -43,20 +48,18 @@ function TabBar({ state, navigateToTab, onAdd }: BottomTabBarProps & { onAdd: ()
     );
   };
   return (
-    <View style={[s.wrap, { bottom: Math.max(insets.bottom, 10) }]} pointerEvents="box-none">
-      <View style={s.bar}>
-        {render(0)}
-        {render(1)}
-        <View style={s.item}>
-          <Pressable onPress={onAdd} style={s.plusRing}>
-            <LinearGradient colors={GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.plus, { backgroundColor: C.btnB }]}>
-              <Feather name="plus" size={30} color="#fff" />
-            </LinearGradient>
-          </Pressable>
-        </View>
-        {render(2)}
-        {render(3)}
+    <View style={[s.bar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      {render(0)}
+      {render(1)}
+      <View style={s.item}>
+        <Pressable onPress={onAdd} style={s.plusRing}>
+          <LinearGradient colors={GRAD} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.plus, { backgroundColor: C.btnB }]}>
+            <Feather name="plus" size={30} color="#fff" />
+          </LinearGradient>
+        </Pressable>
       </View>
+      {render(2)}
+      {render(3)}
     </View>
   );
 }
@@ -66,10 +69,10 @@ export default function TabsLayout() {
   return (
     <>
       <Tabs
+        backBehavior="history"
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: C.pageBg },
-          tabBarStyle: { position: 'absolute', backgroundColor: 'transparent', borderTopWidth: 0, elevation: 0, shadowOpacity: 0 },
         }}
         tabBar={(p) => <TabBar {...p} onAdd={() => setQuick(true)} />}
       >
@@ -77,6 +80,9 @@ export default function TabsLayout() {
         <Tabs.Screen name="tasks" />
         <Tabs.Screen name="calendar" />
         <Tabs.Screen name="more" />
+        {HIDDEN.map((n) => (
+          <Tabs.Screen key={n} name={n} />
+        ))}
       </Tabs>
       <QuickAdd open={quick} onClose={() => setQuick(false)} />
     </>
@@ -84,23 +90,27 @@ export default function TabsLayout() {
 }
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: 12, right: 12 },
+  // flush with the bottom edge: no blank gap underneath the tabs
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#fff',
-    borderRadius: 28,
-    borderWidth: 1,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderTopWidth: 1,
     borderColor: C.line,
-    paddingHorizontal: 6,
-    paddingVertical: 8,
-    ...shadow,
-    shadowOpacity: 0.3,
+    paddingHorizontal: 8,
+    paddingTop: 8,
+    shadowColor: '#b46e14',
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 12,
   },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
   iconWrap: { width: 50, height: 30, borderRadius: 15, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   iconOn: { backgroundColor: '#ffeccb' },
   iconPress: { backgroundColor: '#fff1d9' },
-  plusRing: { marginTop: -26, borderRadius: 36, padding: 5, backgroundColor: '#fff' },
+  plusRing: { marginTop: -34, borderRadius: 36, padding: 5, backgroundColor: '#fff' },
   plus: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
 });

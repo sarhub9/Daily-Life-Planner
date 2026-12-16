@@ -1,11 +1,11 @@
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { DateField, TimeField } from '@/components/date-field';
 import { Button, Input, Select, Sheet, type IconName } from '@/components/ui';
 import { api } from '@/lib/api';
 import { emitRefresh } from '@/lib/data';
-import { addDays, fmtHour, fmtLong, startOfDay } from '@/lib/date';
 import { useAuth } from '@/lib/auth';
 import { calendarDateKey, localDateTimeInZoneToUtc, resolveTimeZone } from '@/lib/timezone';
 import { C } from '@/theme';
@@ -17,6 +17,7 @@ const kinds: { id: 'task' | 'event' | 'note' | 'reminder'; label: string; icon: 
   { id: 'reminder', label: 'Reminder', icon: 'bell' },
 ];
 
+const NEW = '__new__';
 const categories = ['Work', 'Personal', 'Health', 'Learning', 'Finance', 'Home'];
 const folders = ['Personal', 'Work', 'Journal'];
 const eventTypes = [
@@ -26,12 +27,9 @@ const eventTypes = [
   { value: 'appointment', label: 'Appointment' },
   { value: 'block', label: 'Time block' },
 ];
-const dayCounts = [1, 2, 3, 5, 7, 14, 30, 60];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const times = Array.from({ length: 48 }, (_, i) => i / 2);
-const hhmm = (h: number) => `${pad(Math.floor(h))}:${h % 1 ? '30' : '00'}`;
 
 export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [kind, setKind] = useState<(typeof kinds)[number]['id']>('task');
@@ -47,19 +45,10 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
   const [remMode, setRemMode] = useState<'date' | 'daily'>('date');
   const [remDate, setRemDate] = useState(ymd(new Date()));
   const [remTime, setRemTime] = useState(9);
-  const [remDays, setRemDays] = useState(7);
+  const [remDays, setRemDays] = useState('7');
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
   const { user } = useAuth();
-
-  const dateOptions = useMemo(
-    () =>
-      Array.from({ length: 30 }, (_, i) => {
-        const d = addDays(startOfDay(new Date()), i);
-        return { value: ymd(d), label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fmtLong(d) };
-      }),
-    [],
-  );
 
   const close = () => {
     setTitle('');
@@ -71,7 +60,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
     setRemMode('date');
     setRemDate(ymd(new Date()));
     setRemTime(9);
-    setRemDays(7);
+    setRemDays('7');
     onClose();
   };
 
@@ -84,7 +73,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
       if (kind === 'task') {
         await api('/api/tasks', {
           method: 'POST',
-          json: { title: t, priority, category, ...(due ? { dueDate: new Date(`${due}T17:00:00`).toISOString() } : { dueOffset: 0 }) },
+          json: { title: t, priority, category: category.trim() || 'Work', ...(due ? { dueDate: new Date(`${due}T17:00:00`).toISOString() } : { dueOffset: 0 }) },
         });
       } else if (kind === 'event') {
         // Build instants in the user's profile timezone so the calendar shows the chosen time.
@@ -96,9 +85,9 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
           json: { title: t, startAt: toInstant(start), endAt: toInstant(Math.max(end, start + 0.5)), type: eventType },
         });
       } else if (kind === 'note') {
-        await api('/api/notes', { method: 'POST', json: { title: t, kind: 'note', folder } });
+        await api('/api/notes', { method: 'POST', json: { title: t, kind: 'note', folder: folder.trim() || 'Personal' } });
       } else {
-        const total = remMode === 'daily' ? dayCounts.includes(remDays) ? remDays : 7 : 1;
+        const total = remMode === 'daily' ? Math.min(60, Math.max(1, Number(remDays) || 1)) : 1;
         const [y, mo, d] = remDate.split('-').map(Number);
         for (let i = 0; i < total; i++) {
           const at = new Date(y, mo - 1, d + i, Math.floor(remTime), remTime % 1 ? 30 : 0, 0);
@@ -122,9 +111,6 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
       close();
     }
   };
-
-  const dueOptions = [{ value: '', label: 'No date' }, ...dateOptions];
-  const timeOptions = times.map((h) => ({ value: h, label: fmtHour(h) }));
 
   return (
     <Sheet open={open} onClose={close} title="Quick add">
@@ -155,8 +141,10 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
 
       {kind === 'task' && (
         <>
+          <View style={{ flexDirection: 'row' }}>
+            <DateField label="Due date" value={due} onChange={setDue} clearable placeholder="No date" />
+          </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Select label="Due date" value={due} onChange={setDue} options={dueOptions} />
             <Select
               label="Priority"
               value={priority}
@@ -168,17 +156,19 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
                 { value: 'low', label: 'Low' },
               ]}
             />
+            <Select label="Category" value={categories.includes(category) ? category : NEW} onChange={(v) => setCategory(v === NEW ? '' : v)} options={[...categories.map((c) => ({ value: c, label: c })), { value: NEW, label: '+ New category' }]} />
           </View>
-          <View style={{ flexDirection: 'row' }}>
-            <Select label="Category" value={category} onChange={setCategory} options={categories.map((c) => ({ value: c, label: c }))} />
-          </View>
+          {!categories.includes(category) && <Input value={category} onChangeText={setCategory} placeholder="New category" />}
         </>
       )}
 
       {kind === 'note' && (
-        <View style={{ flexDirection: 'row' }}>
-          <Select label="Folder" value={folder} onChange={setFolder} options={folders.map((f) => ({ value: f, label: f }))} />
-        </View>
+        <>
+          <View style={{ flexDirection: 'row' }}>
+            <Select label="Folder" value={folders.includes(folder) ? folder : NEW} onChange={(v) => setFolder(v === NEW ? '' : v)} options={[...folders.map((f) => ({ value: f, label: f })), { value: NEW, label: '+ New folder' }]} />
+          </View>
+          {!folders.includes(folder) && <Input value={folder} onChangeText={setFolder} placeholder="New folder" />}
+        </>
       )}
 
       {kind === 'reminder' && (
@@ -194,15 +184,13 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
               ]}
             />
           </View>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Select label={remMode === 'daily' ? 'Starting from' : 'Date'} value={remDate} onChange={setRemDate} options={dateOptions} />
-            <Select label="Time" value={remTime} onChange={setRemTime} options={timeOptions} />
+          <View style={{ flexDirection: 'row' }}>
+            <DateField label={remMode === 'daily' ? 'Starting from' : 'Date'} value={remDate} onChange={(v) => setRemDate(v || ymd(new Date()))} />
           </View>
-          {remMode === 'daily' && (
-            <View style={{ flexDirection: 'row' }}>
-              <Select label="For how many days?" value={remDays} onChange={setRemDays} options={dayCounts.map((n) => ({ value: n, label: `${n} day${n > 1 ? 's' : ''}` }))} />
-            </View>
-          )}
+          <View style={{ flexDirection: 'row' }}>
+            <TimeField label="Time" value={remTime} onChange={setRemTime} />
+          </View>
+          {remMode === 'daily' && <Input label="For how many days? (max 60)" value={remDays} onChangeText={(v) => setRemDays(v.replace(/\D/g, ''))} keyboardType="number-pad" />}
         </>
       )}
 
@@ -212,11 +200,11 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
             <Select label="Category" value={eventType} onChange={setEventType} options={eventTypes} />
           </View>
           <View style={{ flexDirection: 'row' }}>
-            <Select label="Date" value={eventDate} onChange={setEventDate} options={dateOptions} />
+            <DateField label="Date" value={eventDate} onChange={(v) => setEventDate(v || ymd(new Date()))} />
           </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Select label="Start" value={start} onChange={setStart} options={timeOptions} />
-            <Select label="End" value={end} onChange={setEnd} options={timeOptions} />
+            <TimeField label="Start" value={start} onChange={setStart} />
+            <TimeField label="End" value={end} onChange={setEnd} />
           </View>
         </>
       )}

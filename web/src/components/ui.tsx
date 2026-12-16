@@ -341,6 +341,44 @@ export function Segmented<T extends string>({
   );
 }
 
+/** Locks background page scroll (also on iOS) while an overlay is open. Reference-counted so nested overlays are safe. */
+let lockCount = 0;
+let lockedScrollY = 0;
+export function useScrollLock(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const body = document.body;
+    const html = document.documentElement;
+    if (lockCount === 0) {
+      lockedScrollY = window.scrollY;
+      const sbw = window.innerWidth - html.clientWidth;
+      body.style.position = "fixed";
+      body.style.top = `-${lockedScrollY}px`;
+      body.style.left = "0";
+      body.style.right = "0";
+      body.style.width = "100%";
+      body.style.overflow = "hidden";
+      html.style.overscrollBehavior = "none";
+      if (sbw > 0) body.style.paddingRight = `${sbw}px`;
+    }
+    lockCount++;
+    return () => {
+      lockCount--;
+      if (lockCount === 0) {
+        body.style.position = "";
+        body.style.top = "";
+        body.style.left = "";
+        body.style.right = "";
+        body.style.width = "";
+        body.style.overflow = "";
+        body.style.paddingRight = "";
+        html.style.overscrollBehavior = "";
+        window.scrollTo(0, lockedScrollY);
+      }
+    };
+  }, [active]);
+}
+
 export function Modal({
   open,
   onClose,
@@ -361,41 +399,28 @@ export function Modal({
     return () => window.removeEventListener("keydown", h);
   }, [open, onClose]);
 
-  // Lock page scroll while a popup is open (and keep layout from shifting when the scrollbar disappears).
-  useEffect(() => {
-    if (!open) return;
-    const body = document.body;
-    const prevOverflow = body.style.overflow;
-    const prevPadding = body.style.paddingRight;
-    const sbw = window.innerWidth - document.documentElement.clientWidth;
-    body.style.overflow = "hidden";
-    if (sbw > 0) body.style.paddingRight = `${sbw}px`;
-    return () => {
-      body.style.overflow = prevOverflow;
-      body.style.paddingRight = prevPadding;
-    };
-  }, [open]);
+  useScrollLock(open);
 
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="pop max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-line/60 bg-surface p-4 shadow-pop sm:p-6"
+        className="pop max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-3xl border border-line/60 bg-surface p-4 shadow-pop sm:max-h-[85vh] sm:p-6"
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-[18px] font-extrabold sm:text-xl">{title}</h2>
+        <div className="mb-3 flex items-center justify-between sm:mb-4">
+          <h2 className="text-[17px] font-extrabold sm:text-xl">{title}</h2>
           <IconButton label="Close" onClick={onClose} className="size-8">
             <X size={16} />
           </IconButton>
         </div>
         {children}
-        {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}
+        {footer && <div className="mt-4 flex flex-wrap justify-end gap-2 sm:mt-6">{footer}</div>}
       </div>
     </div>
   );

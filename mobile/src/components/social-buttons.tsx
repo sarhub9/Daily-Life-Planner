@@ -2,11 +2,9 @@ import { useSSO } from '@clerk/expo';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { AppleLogo, GoogleLogo, MicrosoftLogo } from '@/components/brand-icons';
-import { Txt } from '@/components/ui';
 import { clerkMessage } from '@/lib/clerk-error';
-import { C } from '@/theme';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -16,7 +14,7 @@ const providers = [
   { strategy: 'oauth_apple', label: 'Apple', Logo: AppleLogo, color: '#111111' },
 ] as const;
 
-/** Google / Microsoft / Apple sign-in via Clerk (same providers as the web sign-in form). */
+/** "or" divider + Google / Microsoft / Apple icon buttons, placed under the form like the web's Clerk card. */
 export function SocialButtons({ onError }: { onError: (msg: string) => void }) {
   const { startSSOFlow } = useSSO();
   const [busy, setBusy] = useState<string | null>(null);
@@ -38,39 +36,34 @@ export function SocialButtons({ onError }: { onError: (msg: string) => void }) {
   };
 
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, height: 1, backgroundColor: '#e3dfe8' }} />
+        <Text style={{ fontSize: 12.5, color: '#55546a' }}>or</Text>
+        <View style={{ flex: 1, height: 1, backgroundColor: '#e3dfe8' }} />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 12 }}>
         {providers.map((p) => (
           <Pressable
             key={p.strategy}
+            accessibilityLabel={`Continue with ${p.label}`}
             onPress={() => go(p.strategy)}
             disabled={busy !== null}
-            style={{
+            style={({ pressed }) => ({
               flex: 1,
-              height: 74,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: C.line,
-              backgroundColor: '#fff',
+              height: 44,
+              borderRadius: 14,
+              borderWidth: 2,
+              borderColor: '#e9e6ef',
+              backgroundColor: pressed ? '#fff4de' : '#fff',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 6,
               opacity: busy && busy !== p.strategy ? 0.5 : 1,
-            }}
+            })}
           >
-            {busy === p.strategy ? <ActivityIndicator color={p.color} /> : <p.Logo size={24} />}
-            <Txt size={12} weight="700">
-              {p.label}
-            </Txt>
+            {busy === p.strategy ? <ActivityIndicator color={p.color} /> : <p.Logo size={22} />}
           </Pressable>
         ))}
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
-        <Txt size={12} color={C.muted}>
-          or continue with email
-        </Txt>
-        <View style={{ flex: 1, height: 1, backgroundColor: C.line }} />
       </View>
     </View>
   );
