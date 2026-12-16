@@ -17,9 +17,9 @@ function AuthLogo({ size }: { size: number }) {
   return <img src="/brand/logo-auth.png" alt="" width={size} height={size} className="shrink-0" />;
 }
 
-function Illustration() {
+function Illustration({ className = "absolute left-[70px] top-[610px]" }: { className?: string }) {
   return (
-    <svg aria-hidden viewBox="0 -60 640 360" width="660" height="371" className="absolute left-[70px] top-[610px]">
+    <svg aria-hidden viewBox="0 -60 640 360" width="660" height="371" className={className}>
       <defs>
         <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#ffbd3a" />
@@ -145,12 +145,18 @@ export function AuthStage({
           className="absolute left-1/2 top-1/2"
           style={{ width: W, height: H, transform: `translate(-50%,-50%) scale(${scale})` }}
         >
-          {/* background shapes */}
-          <div className="absolute -left-[260px] -top-[260px] size-[430px] rounded-full bg-[#fde8c4]" />
-          <div className="absolute -right-[220px] -top-[180px] size-[420px] rounded-full bg-[#fdeed4]" />
-          <div className="absolute -right-[280px] top-[700px] size-[560px] rounded-full bg-[#fde6bf]/80" />
-          <div className="absolute -bottom-[360px] left-[520px] size-[900px] rounded-full bg-[#fdeed4]" />
+          {/* background shapes (card layout only; the centred layout draws its own) */}
+          {!barePanel && (
+            <>
+              <div className="absolute -left-[260px] -top-[260px] size-[430px] rounded-full bg-[#fde8c4]" />
+              <div className="absolute -right-[220px] -top-[180px] size-[420px] rounded-full bg-[#fdeed4]" />
+              <div className="absolute -right-[280px] top-[700px] size-[560px] rounded-full bg-[#fde6bf]/80" />
+              <div className="absolute -bottom-[360px] left-[520px] size-[900px] rounded-full bg-[#fdeed4]" />
+            </>
+          )}
 
+          {!barePanel && (
+            <>
           {/* logo */}
           <div className="absolute left-[124px] top-[97px] flex items-center gap-[22px]">
             <AuthLogo size={113} />
@@ -179,6 +185,8 @@ export function AuthStage({
           ))}
 
           <Illustration />
+            </>
+          )}
 
           {!barePanel && (
             <div className="absolute" style={{ left: designCardLeft, top: designCardTop }}>
@@ -190,10 +198,45 @@ export function AuthStage({
         </div>
       )}
 
-      {/* Bare panel (Clerk): real, unscaled right column so the form stays full-size and scrolls on short screens */}
       {size.w > 0 && wide && barePanel && (
-        <div className="absolute inset-y-0 right-0 w-[48%] overflow-y-auto">
-          <div className="flex min-h-full items-center justify-center px-6 py-8">{children}</div>
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute -left-[10vmin] -top-[10vmin] size-[46vmin] rounded-full bg-[#fde8c4]" />
+          <div className="absolute -right-[12vmin] top-[4vmin] size-[42vmin] rounded-full bg-[#fdeed4]" />
+          <div className="absolute -bottom-[18vmin] -left-[8vmin] size-[54vmin] rounded-full bg-[#fdeed4]" />
+          <div className="absolute -bottom-[14vmin] -right-[10vmin] size-[50vmin] rounded-full bg-[#fde6bf]/80" />
+        </div>
+      )}
+
+      {/* PC: form on the left, branding text right beside it, the pair centred on screen */}
+      {size.w > 0 && wide && barePanel && (
+        <div className="absolute inset-0 flex items-center justify-center overflow-auto">
+          <div
+            className="flex shrink-0 items-center gap-14"
+            style={{ zoom: Math.min(1.3, (size.w - 64) / 1020, (size.h - 48) / 800) }}
+          >
+            <div className="w-[480px] shrink-0">{children}</div>
+            <div className="w-[440px] shrink-0">
+              <h2 className="text-[52px] font-extrabold leading-[56px] tracking-tight text-[#14110c]">
+                Plan Smarter.
+                <br />
+                <span className="text-[#f58a07]">Live Better.</span>
+              </h2>
+              <p className="mt-5 max-w-[420px] text-[19px] leading-[28px] text-[#55546a]">
+                Organize your tasks, track your goals and make every day count.
+              </p>
+              <div className="mt-6 flex flex-col gap-3">
+                {points.map((p) => (
+                  <div key={p.text} className="flex items-center">
+                    <span className="flex size-[44px] items-center justify-center rounded-full bg-[#fdebd0] text-[#f58a07]">
+                      <p.icon size={22} strokeWidth={p.fill ? 2 : 3.4} fill={p.fill ? "currentColor" : "none"} />
+                    </span>
+                    <span className="ml-4 text-[18px] text-[#3d3c52]">{p.text}</span>
+                  </div>
+                ))}
+              </div>
+              <Illustration className="mt-3 -ml-3 h-auto w-[340px]" />
+            </div>
+          </div>
         </div>
       )}
 

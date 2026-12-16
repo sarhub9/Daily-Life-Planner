@@ -1,5 +1,10 @@
-import { redirect } from "next/navigation";
+import { ClerkAuthShell } from "@/components/clerk-auth-shell";
+import { CustomForgot } from "@/components/custom-auth";
 
-export default function LegacyForgotPasswordPage() {
-  redirect("/sign-in");
+export default function ForgotPasswordPage() {
+  return (
+    <ClerkAuthShell>
+      <CustomForgot />
+    </ClerkAuthShell>
+  );
 }
